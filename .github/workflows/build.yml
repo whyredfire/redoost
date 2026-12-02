@@ -85,7 +85,7 @@ jobs:
       - run: bun run --cwd cli build
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 20.20.2
       - name: Run the built CLI with Node.js
         run: |
           node cli/dist/redoost.js --version
