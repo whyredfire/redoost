@@ -95,7 +95,7 @@ jobs:
           bun-version: 1.4.5
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.22.3
+          node-version: 24.23.0
           registry-url: https://registry.npmjs.org
       # Trusted publishing needs npm 11.5.1 or later, newer than some Node 24 releases bundle
       - run: npm install -g npm@^11.5.1
