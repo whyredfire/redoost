@@ -1,6 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "schedule:weekly"],
+  "extends": ["config:recommended"],
+  "automergeStrategy": "squash",
+  "schedule": ["before 6am on saturday"],
   "rangeStrategy": "bump",
   "minimumReleaseAge": "3 days",
   "lockFileMaintenance": {
