@@ -16,6 +16,18 @@
       "enabled": false
     },
     {
+      "description": "The CLI's supported Node.js range is a product decision, not a dependency update",
+      "matchDepTypes": ["engines"],
+      "enabled": false
+    },
+    {
+      "description": "The CLI smoke test runs on the oldest supported Node.js major",
+      "matchFileNames": [".github/workflows/build.yml"],
+      "matchDepNames": ["node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
     },
