@@ -30,6 +30,11 @@
       "enabled": false
     },
     {
+      "description": "oxlint 1.97.0 crashes JS plugins on `declare module` blocks (TSModuleDeclaration.attributes is left undefined)",
+      "matchPackageNames": ["oxlint"],
+      "allowedVersions": "!/^1\\.97\\.0$/"
+    },
+    {
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
     },
