@@ -1,18 +1,27 @@
 use std::collections::HashMap;
 
-use axum::extract::State;
-use axum::routing::get;
+use axum::body::Bytes;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 use crate::AppState;
-use crate::auth::Principal;
-use crate::error::ApiResult;
-use crate::models::{Deployment, User, now};
+use crate::auth::{Principal, delete_account, is_admin};
+use crate::deployments::{find_deployment, remove_sites};
+use crate::error::{ApiError, ApiResult, parse_body};
+use crate::models::{Deployment, SitesChange, User, now};
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/api/admin/users", get(list_users))
+    Router::new()
+        .route("/api/admin/users", get(list_users))
+        .route("/api/admin/users/{user_id}", delete(delete_user))
+        .route(
+            "/api/admin/sites/{slug}",
+            delete(delete_site).patch(change_site),
+        )
 }
 
 #[derive(Serialize)]
@@ -27,6 +36,8 @@ struct UserOverview {
     #[serde(flatten)]
     user: User,
     created_at: DateTime<Utc>,
+    /// Listed in REDOOST_ADMIN_EMAILS, so they can't be deleted here
+    admin: bool,
     /// When they last signed in or made a request, or null if never since this was recorded
     last_seen_at: Option<DateTime<Utc>>,
     /// Bytes counted against the user's limit, as GET /api/deployments/usage counts them
@@ -76,6 +87,7 @@ async fn list_users(
             .into_iter()
             .map(|user| UserOverview {
                 created_at: user.created_at,
+                admin: is_admin(&state.settings, &user),
                 last_seen_at: user.last_seen_at,
                 used: used.get(&user.id).copied().unwrap_or(0),
                 sites: by_owner.remove(&user.id).unwrap_or_default(),
@@ -84,4 +96,64 @@ async fn list_users(
             .collect(),
     };
     Ok(Json(overview))
+}
+
+fn site_not_found() -> ApiError {
+    ApiError::new(StatusCode::NOT_FOUND, "Deployment not found")
+}
+
+/// Takes any site offline or back online, as with abuse reports.
+async fn change_site(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(slug): Path<String>,
+    body: Bytes,
+) -> ApiResult<Json<Deployment>> {
+    principal.admin(&state.settings)?;
+    let change: SitesChange = parse_body(&body)?;
+    let deployment: Deployment =
+        sqlx::query_as("UPDATE deployment SET enabled = $2 WHERE slug = $1 RETURNING *")
+            .bind(&slug)
+            .bind(change.enabled)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or_else(site_not_found)?;
+    Ok(Json(deployment))
+}
+
+async fn delete_site(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(slug): Path<String>,
+) -> ApiResult<StatusCode> {
+    principal.admin(&state.settings)?;
+    let mut tx = state.db.begin().await?;
+    let deployment = find_deployment(&mut tx, &slug)
+        .await?
+        .ok_or_else(site_not_found)?;
+    remove_sites(&mut tx, &state.storage, &[deployment]).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_user(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(user_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    principal.admin(&state.settings)?;
+    let user: User = sqlx::query_as("SELECT * FROM users WHERE id = $1")
+        .bind(&user_id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "User not found"))?;
+    // Admins, the one asking included, are removed from REDOOST_ADMIN_EMAILS first
+    if is_admin(&state.settings, &user) {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "Admins can't be deleted here",
+        ));
+    }
+    delete_account(&state, &user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

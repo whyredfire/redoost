@@ -973,7 +973,7 @@ async fn cancel_upload(
 }
 
 /// Deletes sites and their files; the caller commits.
-async fn remove_sites(
+pub async fn remove_sites(
     db: &mut PgConnection,
     storage: &Storage,
     deployments: &[Deployment],

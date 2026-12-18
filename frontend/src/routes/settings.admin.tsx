@@ -1,12 +1,13 @@
 import { formatBytes, online } from "@redoost/shared";
 import type { AdminUser } from "@redoost/shared";
-import { createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute, useRouter } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 
+import { ConfirmButton } from "@/components/confirm-button";
 import { SettingsSection } from "@/components/settings-section";
 import { api } from "@/lib/api";
 import { formatDate, siteUrl } from "@/lib/format";
-import { loadSignedIn } from "@/lib/session";
+import { loadSignedIn, loadToken } from "@/lib/session";
 
 const month = 30 * 24 * 60 * 60 * 1000;
 
@@ -14,7 +15,23 @@ const activeThisMonth = (user: AdminUser) =>
   user.last_seen_at !== null &&
   Date.now() - Date.parse(user.last_seen_at) < month;
 
-const UserRow = (props: { user: AdminUser; limit: number }) => (
+const signedInApi = () => {
+  const token = loadToken();
+
+  if (!token) {
+    throw new Error("Sign in again to do this.");
+  }
+
+  return api(token);
+};
+
+const linkButton = "hover:text-foreground underline underline-offset-2";
+
+const UserRow = (props: {
+  user: AdminUser;
+  limit: number;
+  onChange: () => Promise<void>;
+}) => (
   <li class="space-y-1.5 px-4 py-3">
     <div class="flex items-baseline justify-between gap-4">
       <span class="truncate">
@@ -42,6 +59,23 @@ const UserRow = (props: { user: AdminUser; limit: number }) => (
         : "Never active"}{" "}
       · {props.user.sites.length}{" "}
       {props.user.sites.length === 1 ? "site" : "sites"}
+      <Show when={!props.user.admin}>
+        {" · "}
+        <ConfirmButton
+          question={`Delete ${props.user.email ?? "this user"}?`}
+          warning="Their account, sites, files, and tokens are deleted. This can't be undone."
+          action="Delete user"
+          onConfirm={async () => {
+            await signedInApi().adminDeleteUser(props.user.id);
+            await props.onChange();
+          }}
+          as="button"
+          type="button"
+          class={linkButton}
+        >
+          Delete user
+        </ConfirmButton>
+      </Show>
     </p>
     <Show when={props.user.sites.length > 0}>
       <ul class="text-muted-foreground space-y-0.5 pt-1 text-xs">
@@ -57,8 +91,47 @@ const UserRow = (props: { user: AdminUser; limit: number }) => (
                 {site.slug}
                 {online(site) ? "" : " (offline)"}
               </a>
-              <span class="shrink-0 font-mono">
-                {formatBytes(site.storage_size)} · {site.version_count}v
+              <span class="shrink-0">
+                <span class="font-mono">
+                  {formatBytes(site.storage_size)} · {site.version_count}v
+                </span>
+                {" · "}
+                <ConfirmButton
+                  question={`${site.enabled ? "Take" : "Bring"} ${site.slug} ${site.enabled ? "offline" : "online"}?`}
+                  warning={
+                    site.enabled
+                      ? "Visitors get an error page until it's brought back online. Its owner can bring it back too."
+                      : "Visitors can reach it again."
+                  }
+                  action={site.enabled ? "Take offline" : "Bring online"}
+                  onConfirm={async () => {
+                    await signedInApi().adminChangeSite(
+                      site.slug,
+                      !site.enabled
+                    );
+                    await props.onChange();
+                  }}
+                  as="button"
+                  type="button"
+                  class={linkButton}
+                >
+                  {site.enabled ? "Take offline" : "Bring online"}
+                </ConfirmButton>
+                {" · "}
+                <ConfirmButton
+                  question={`Delete ${site.slug}?`}
+                  warning="The site and every kept version are deleted. This can't be undone."
+                  action="Delete site"
+                  onConfirm={async () => {
+                    await signedInApi().adminDeleteSite(site.slug);
+                    await props.onChange();
+                  }}
+                  as="button"
+                  type="button"
+                  class={linkButton}
+                >
+                  Delete
+                </ConfirmButton>
               </span>
             </li>
           )}
@@ -70,6 +143,8 @@ const UserRow = (props: { user: AdminUser; limit: number }) => (
 
 const AdminSettings = () => {
   const loaded = Route.useLoaderData();
+  const router = useRouter();
+  const reload = () => router.invalidate();
 
   return (
     <Show when={loaded()}>
@@ -120,7 +195,13 @@ const AdminSettings = () => {
             >
               <ul class="bg-card shadow-raised divide-y rounded-xl text-sm">
                 <For each={users()}>
-                  {(user) => <UserRow user={user} limit={data().limit} />}
+                  {(user) => (
+                    <UserRow
+                      user={user}
+                      limit={data().limit}
+                      onChange={reload}
+                    />
+                  )}
                 </For>
               </ul>
             </SettingsSection>

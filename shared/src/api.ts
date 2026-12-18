@@ -126,6 +126,12 @@ export const createApi = ({
     me: () => read<User>("/api/auth/me"),
     deleteMe: () => done("/api/auth/me", { method: "DELETE" }),
     adminUsers: () => read<AdminOverview>("/api/admin/users"),
+    adminChangeSite: (slug: string, enabled: boolean) =>
+      read<Deployment>(`/api/admin/sites/${slug}`, json("PATCH", { enabled })),
+    adminDeleteSite: (slug: string) =>
+      done(`/api/admin/sites/${slug}`, { method: "DELETE" }),
+    adminDeleteUser: (id: string) =>
+      done(`/api/admin/users/${id}`, { method: "DELETE" }),
     signIn: (code: string, codeVerifier: string, redirectUri: string) =>
       read<SignedIn>(
         "/api/auth/token",

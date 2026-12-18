@@ -112,6 +112,8 @@ export interface User {
 
 export type AdminUser = User & {
   created_at: string;
+  /** Listed in REDOOST_ADMIN_EMAILS, so they can't be deleted from the dashboard */
+  admin: boolean;
   last_seen_at: string | null;
   used: number;
   sites: Deployment[];

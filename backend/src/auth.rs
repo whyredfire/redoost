@@ -261,24 +261,30 @@ async fn read_user(State(state): State<AppState>, principal: Principal) -> Json<
 
 async fn delete_user(State(state): State<AppState>, principal: Principal) -> ApiResult<StatusCode> {
     let user = principal.signed_in()?;
+    delete_account(&state, &user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes the user with all their sites.
+pub async fn delete_account(state: &AppState, user_id: &str) -> ApiResult<()> {
     let mut tx = state.db.begin().await?;
     let slugs: Vec<String> = sqlx::query_scalar("SELECT slug FROM deployment WHERE owner_id = $1")
-        .bind(&user.id)
+        .bind(user_id)
         .fetch_all(&mut *tx)
         .await?;
     // Files go first, so a failed delete leaves the account in place to retry
     state.storage.delete_sites(&slugs).await?;
     sqlx::query("DELETE FROM deployment WHERE owner_id = $1")
-        .bind(&user.id)
+        .bind(user_id)
         .execute(&mut *tx)
         .await?;
     // Its tokens, sign-ins, offers, and discarded folders go with it
     sqlx::query("DELETE FROM users WHERE id = $1")
-        .bind(&user.id)
+        .bind(user_id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 /// A token and its secret, which is handed out once and kept only as a hash.
