@@ -194,8 +194,9 @@ async fn check_quota(
         .execute(&mut *db)
         .await?;
     let used = used_storage(db, user, replacing).await?;
-    if used + size > settings.max_account_size as i64 {
-        let limit = human_readable(settings.max_account_size);
+    let limit = user.account_limit(settings);
+    if used + size > limit {
+        let limit = human_readable(limit as u64);
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             format!("Your sites can use up to {limit} in total"),
@@ -378,7 +379,7 @@ async fn read_limits(State(state): State<AppState>) -> Json<Value> {
 async fn read_usage(State(state): State<AppState>, principal: Principal) -> ApiResult<Json<Value>> {
     let used = used_storage(&mut *state.db.acquire().await?, &principal.user, None).await?;
     Ok(Json(
-        json!({"used": used, "limit": state.settings.max_account_size}),
+        json!({"used": used, "limit": principal.user.account_limit(&state.settings)}),
     ))
 }
 

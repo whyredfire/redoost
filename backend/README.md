@@ -29,8 +29,17 @@ whether the user's email is in `REDOOST_ADMIN_EMAILS`.
 `GET /api/admin/users` returns `{"limit", "users"}` for admins signed in to the
 dashboard, and 403 for anyone else, API tokens included: every user, newest
 first, with `created_at`, `last_seen_at` (their last sign-in or request, to the
-minute, or null), `used` as their storage counts against `limit`, and
-their ready `sites`.
+minute, or null), `admin`, `used` as their storage counts against their own
+`limit`, `storage_limit` (the one an admin set, or null for the server's
+`limit`), and their ready `sites`. The same goes for these:
+
+- `PATCH /api/admin/users/{id}` with `{"storage_limit"}`, in bytes or null for
+  `REDOOST_MAX_ACCOUNT_SIZE`, sets how much their sites may use. Uploads over it
+  get 403; what's already stored stays.
+- `DELETE /api/admin/users/{id}` deletes a user with all their sites, as
+  `DELETE /api/auth/me` does. Admins get 403.
+- `PATCH /api/admin/sites/{slug}` with `{"enabled"}` takes any site offline or
+  back online, and `DELETE /api/admin/sites/{slug}` deletes it.
 
 The CLI signs in through the browser: `POST /api/auth/cli` returns an `id` and
 `secret`, and the CLI prints `<app origin>/cli/<id>` for a signed-in user to

@@ -1,10 +1,11 @@
 import { formatBytes, online } from "@redoost/shared";
 import type { AdminUser } from "@redoost/shared";
 import { createFileRoute, useRouter } from "@tanstack/solid-router";
-import { For, Show } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 
 import { ConfirmButton } from "@/components/confirm-button";
 import { SettingsSection } from "@/components/settings-section";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { formatDate, siteUrl } from "@/lib/format";
 import { loadSignedIn, loadToken } from "@/lib/session";
@@ -27,6 +28,60 @@ const signedInApi = () => {
 
 const linkButton = "hover:text-foreground underline underline-offset-2";
 
+const gib = 1024 ** 3;
+
+const inGib = (bytes: number) => String(Number((bytes / gib).toFixed(3)));
+
+const LimitButton = (props: {
+  user: AdminUser;
+  serverLimit: number;
+  onChange: () => Promise<void>;
+}) => {
+  const [value, setValue] = createSignal(
+    props.user.storage_limit === null ? "" : inGib(props.user.storage_limit)
+  );
+
+  const save = async () => {
+    const text = value().trim();
+    const size = Number(text);
+
+    if (text && !(Number.isFinite(size) && size >= 0)) {
+      throw new Error("Enter a size in GiB, or leave it empty.");
+    }
+
+    await signedInApi().adminChangeUser(props.user.id, {
+      storage_limit: text ? Math.round(size * gib) : null,
+    });
+    await props.onChange();
+  };
+
+  return (
+    <ConfirmButton
+      question={`Change ${props.user.email ?? "this user"}'s storage limit?`}
+      warning={`In GiB. Leave it empty for this server's limit, ${formatBytes(props.serverLimit)}. Uploads over the limit are refused; what's stored stays.`}
+      action="Change limit"
+      onConfirm={save}
+      details={
+        <Input
+          type="number"
+          min="0"
+          step="any"
+          inputmode="decimal"
+          aria-label="Storage limit in GiB"
+          placeholder={inGib(props.serverLimit)}
+          value={value()}
+          onInput={(event) => setValue(event.currentTarget.value)}
+        />
+      }
+      as="button"
+      type="button"
+      class={linkButton}
+    >
+      Change limit
+    </ConfirmButton>
+  );
+};
+
 const UserRow = (props: {
   user: AdminUser;
   limit: number;
@@ -41,14 +96,15 @@ const UserRow = (props: {
         </Show>
       </span>
       <span class="text-muted-foreground shrink-0 font-mono">
-        {formatBytes(props.user.used)} of {formatBytes(props.limit)}
+        {formatBytes(props.user.used)} of {formatBytes(props.user.limit)}
+        {props.user.storage_limit === null ? "" : " (custom)"}
       </span>
     </div>
     <div class="bg-muted h-1 overflow-hidden rounded-full">
       <div
         class="bg-brand h-full rounded-full"
         style={{
-          width: `${Math.min((props.user.used / props.limit) * 100, 100)}%`,
+          width: `${props.user.limit ? Math.min((props.user.used / props.user.limit) * 100, 100) : 100}%`,
         }}
       />
     </div>
@@ -59,6 +115,12 @@ const UserRow = (props: {
         : "Never active"}{" "}
       · {props.user.sites.length}{" "}
       {props.user.sites.length === 1 ? "site" : "sites"}
+      {" · "}
+      <LimitButton
+        user={props.user}
+        serverLimit={props.limit}
+        onChange={props.onChange}
+      />
       <Show when={!props.user.admin}>
         {" · "}
         <ConfirmButton

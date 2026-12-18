@@ -115,6 +115,10 @@ export type AdminUser = User & {
   /** Listed in REDOOST_ADMIN_EMAILS, so they can't be deleted from the dashboard */
   admin: boolean;
   last_seen_at: string | null;
+  /** Bytes their sites may use */
+  limit: number;
+  /** The limit an admin set, or null for the server's */
+  storage_limit: number | null;
   used: number;
   sites: Deployment[];
 };

@@ -138,3 +138,73 @@ async fn only_admin_sessions_change_sites_and_users() {
         204
     );
 }
+
+#[tokio::test]
+async fn admins_change_storage_limits() {
+    let (app, admin) = with_admin().await;
+    let other = app.new_token().await;
+    let id = common::claims(&other)["sub"].as_str().unwrap().to_string();
+    let user = format!("/api/admin/users/{id}");
+    let default = json!(app.settings().max_account_size);
+
+    // One byte is less than any site, so publishing is refused
+    assert_eq!(
+        app.patch(&user, &admin, json!({"storage_limit": 0}))
+            .await
+            .status,
+        204
+    );
+    let usage = app.get("/api/deployments/usage", &other).await.body;
+    assert_eq!(usage["limit"], json!(0));
+    let manifest = json!({"files": [{"path": "index.html", "size": 1, "sha256": digest(CONTENT)}]});
+    let refused = app.post("/api/deployments", &other, manifest).await;
+    assert_eq!(refused.status, 403);
+    let listed = app.get("/api/admin/users", &admin).await.body;
+    let row = listed["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == json!(id))
+        .unwrap();
+    assert_eq!(
+        (row["limit"].clone(), row["storage_limit"].clone()),
+        (json!(0), json!(0))
+    );
+
+    // Null goes back to the server's limit
+    assert_eq!(
+        app.patch(&user, &admin, json!({"storage_limit": null}))
+            .await
+            .status,
+        204
+    );
+    assert_eq!(
+        app.get("/api/deployments/usage", &other).await.body["limit"],
+        default
+    );
+    publish(&app, &other).await;
+
+    for invalid in [
+        json!({}),
+        json!({"storage_limit": -1}),
+        json!({"storage_limit": "1GiB"}),
+    ] {
+        assert_eq!(
+            app.patch(&user, &admin, invalid.clone()).await.status,
+            422,
+            "{invalid}"
+        );
+    }
+    let missing = app
+        .patch(
+            "/api/admin/users/missing",
+            &admin,
+            json!({"storage_limit": 1}),
+        )
+        .await;
+    assert_eq!(missing.status, 404);
+    let own = app
+        .patch(&user, &other, json!({"storage_limit": null}))
+        .await;
+    assert_eq!(own.status, 403);
+}

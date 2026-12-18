@@ -12,12 +12,15 @@ use crate::AppState;
 use crate::auth::{Principal, delete_account, is_admin};
 use crate::deployments::{find_deployment, remove_sites};
 use crate::error::{ApiError, ApiResult, parse_body};
-use crate::models::{Deployment, SitesChange, User, now};
+use crate::models::{Deployment, SitesChange, User, UserChange, now};
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/admin/users", get(list_users))
-        .route("/api/admin/users/{user_id}", delete(delete_user))
+        .route(
+            "/api/admin/users/{user_id}",
+            delete(delete_user).patch(change_user),
+        )
         .route(
             "/api/admin/sites/{slug}",
             delete(delete_site).patch(change_site),
@@ -26,7 +29,7 @@ pub fn router() -> Router<AppState> {
 
 #[derive(Serialize)]
 struct Overview {
-    /// Storage each user may use, in bytes
+    /// Bytes users' sites may use when an admin hasn't set their own limit
     limit: u64,
     users: Vec<UserOverview>,
 }
@@ -40,6 +43,10 @@ struct UserOverview {
     admin: bool,
     /// When they last signed in or made a request, or null if never since this was recorded
     last_seen_at: Option<DateTime<Utc>>,
+    /// Bytes the user's sites may use
+    limit: i64,
+    /// The limit an admin set, or null for the server's
+    storage_limit: Option<i64>,
     /// Bytes counted against the user's limit, as GET /api/deployments/usage counts them
     used: i64,
     /// Ready sites, newest first
@@ -87,6 +94,8 @@ async fn list_users(
             .into_iter()
             .map(|user| UserOverview {
                 created_at: user.created_at,
+                limit: user.account_limit(&state.settings),
+                storage_limit: user.storage_limit,
                 admin: is_admin(&state.settings, &user),
                 last_seen_at: user.last_seen_at,
                 used: used.get(&user.id).copied().unwrap_or(0),
@@ -155,5 +164,25 @@ async fn delete_user(
         ));
     }
     delete_account(&state, &user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Sets how much storage the user's sites may use.
+async fn change_user(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(user_id): Path<String>,
+    body: Bytes,
+) -> ApiResult<StatusCode> {
+    principal.admin(&state.settings)?;
+    let storage_limit = parse_body::<UserChange>(&body)?.validate()?;
+    let changed = sqlx::query("UPDATE users SET storage_limit = $2 WHERE id = $1")
+        .bind(&user_id)
+        .bind(storage_limit)
+        .execute(&state.db)
+        .await?;
+    if changed.rows_affected() == 0 {
+        return Err(ApiError::new(StatusCode::NOT_FOUND, "User not found"));
+    }
     Ok(StatusCode::NO_CONTENT)
 }

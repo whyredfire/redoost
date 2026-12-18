@@ -197,6 +197,17 @@ pub struct User {
     /// When the user last signed in or made a request, to the minute
     #[serde(skip)]
     pub last_seen_at: Option<DateTime<Utc>>,
+    /// Bytes their sites may use, set by an admin; None for the server's limit
+    #[serde(skip)]
+    pub storage_limit: Option<i64>,
+}
+
+impl User {
+    /// Bytes the user's sites may use in total.
+    pub fn account_limit(&self, settings: &Settings) -> i64 {
+        self.storage_limit
+            .unwrap_or(settings.max_account_size as i64)
+    }
 }
 
 /// What a token may do. Reading comes with every scope.
@@ -505,6 +516,36 @@ impl DeploymentChange {
         self.description = description(self.description.take(), "description")?;
         ahead(self.expires_at.flatten(), "expires_at")
     }
+}
+
+/// What an admin changes about a user.
+#[derive(Deserialize)]
+pub struct UserChange {
+    /// Bytes the user's sites may use; null for the server's limit
+    #[serde(default, deserialize_with = "set")]
+    pub storage_limit: Option<Option<i64>>,
+}
+
+impl UserChange {
+    /// The limit to store, None for the server's.
+    pub fn validate(self) -> ApiResult<Option<i64>> {
+        let loc = json!(["body", "storage_limit"]);
+        match self.storage_limit {
+            None => Err(ApiError::invalid(loc, "Field required")),
+            Some(Some(limit)) if limit < 0 => Err(ApiError::invalid(
+                loc,
+                "Input should be greater than or equal to 0",
+            )),
+            Some(limit) => Ok(limit),
+        }
+    }
+}
+
+/// Tells a field set to null from a missing one, which is None.
+fn set<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
