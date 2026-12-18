@@ -42,6 +42,8 @@ async fn admins_see_every_user_and_their_sites() {
     assert_eq!(owner["sites"][0]["slug"], json!(slug));
     assert_eq!(owner["used"], json!(1));
     assert!(owner["created_at"].is_string());
+    // Both have made requests: the admin signed in, the other published
+    assert!(users.iter().all(|user| user["last_seen_at"].is_string()));
     assert_eq!(
         app.get("/api/auth/me", &admin).await.body["admin"],
         json!(true)

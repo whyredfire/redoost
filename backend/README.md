@@ -28,7 +28,8 @@ whether the user's email is in `REDOOST_ADMIN_EMAILS`.
 
 `GET /api/admin/users` returns `{"limit", "users"}` for admins signed in to the
 dashboard, and 403 for anyone else, API tokens included: every user, newest
-first, with `created_at`, `used` as their storage counts against `limit`, and
+first, with `created_at`, `last_seen_at` (their last sign-in or request, to the
+minute, or null), `used` as their storage counts against `limit`, and
 their ready `sites`.
 
 The CLI signs in through the browser: `POST /api/auth/cli` returns an `id` and

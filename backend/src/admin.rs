@@ -27,6 +27,8 @@ struct UserOverview {
     #[serde(flatten)]
     user: User,
     created_at: DateTime<Utc>,
+    /// When they last signed in or made a request, or null if never since this was recorded
+    last_seen_at: Option<DateTime<Utc>>,
     /// Bytes counted against the user's limit, as GET /api/deployments/usage counts them
     used: i64,
     /// Ready sites, newest first
@@ -74,6 +76,7 @@ async fn list_users(
             .into_iter()
             .map(|user| UserOverview {
                 created_at: user.created_at,
+                last_seen_at: user.last_seen_at,
                 used: used.get(&user.id).copied().unwrap_or(0),
                 sites: by_owner.remove(&user.id).unwrap_or_default(),
                 user,

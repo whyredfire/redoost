@@ -5,10 +5,14 @@ import { For, Show } from "solid-js";
 
 import { SettingsSection } from "@/components/settings-section";
 import { api } from "@/lib/api";
-import { siteUrl } from "@/lib/format";
+import { formatDate, siteUrl } from "@/lib/format";
 import { loadSignedIn } from "@/lib/session";
 
-const date = (value: string) => new Date(value).toLocaleDateString();
+const month = 30 * 24 * 60 * 60 * 1000;
+
+const activeThisMonth = (user: AdminUser) =>
+  user.last_seen_at !== null &&
+  Date.now() - Date.parse(user.last_seen_at) < month;
 
 const UserRow = (props: { user: AdminUser; limit: number }) => (
   <li class="space-y-1.5 px-4 py-3">
@@ -32,7 +36,11 @@ const UserRow = (props: { user: AdminUser; limit: number }) => (
       />
     </div>
     <p class="text-muted-foreground text-xs">
-      Joined {date(props.user.created_at)} · {props.user.sites.length}{" "}
+      Joined {formatDate(props.user.created_at)} ·{" "}
+      {props.user.last_seen_at
+        ? `Last active ${formatDate(props.user.last_seen_at)}`
+        : "Never active"}{" "}
+      · {props.user.sites.length}{" "}
       {props.user.sites.length === 1 ? "site" : "sites"}
     </p>
     <Show when={props.user.sites.length > 0}>
@@ -71,6 +79,10 @@ const AdminSettings = () => {
 
         const totals = () => [
           { label: "Users", value: data().users.length.toLocaleString() },
+          {
+            label: "Active in the last 30 days",
+            value: data().users.filter(activeThisMonth).length.toLocaleString(),
+          },
           { label: "Sites", value: sites().length.toLocaleString() },
           {
             label: "Sites online",

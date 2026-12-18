@@ -194,6 +194,9 @@ pub struct User {
     pub subject: String,
     #[serde(skip)]
     pub created_at: DateTime<Utc>,
+    /// When the user last signed in or made a request, to the minute
+    #[serde(skip)]
+    pub last_seen_at: Option<DateTime<Utc>>,
 }
 
 /// What a token may do. Reading comes with every scope.

@@ -164,7 +164,7 @@ impl FromRequestParts<AppState> for Principal {
         validation.set_required_spec_claims(&["exp", "sub"]);
         let claims: SessionClaims =
             verify(&state.settings, credentials, &mut validation).ok_or_else(invalid_token)?;
-        let user = find_user(&mut *state.db.acquire().await?, &claims.sub)
+        let user = find_active_user(&mut *state.db.acquire().await?, &claims.sub)
             .await?
             .ok_or_else(invalid_token)?;
         Ok(Principal { user, token: None })
@@ -187,7 +187,7 @@ async fn api_token_principal(state: &AppState, token: &str) -> ApiResult<Princip
     let Some(mut api_token) = api_token else {
         return Err(invalid_token());
     };
-    let user = find_user(&mut db, &api_token.user_id)
+    let user = find_active_user(&mut db, &api_token.user_id)
         .await?
         .ok_or_else(invalid_token)?;
     if api_token
@@ -205,6 +205,24 @@ async fn api_token_principal(state: &AppState, token: &str) -> ApiResult<Princip
         user,
         token: Some(api_token),
     })
+}
+
+/// Finds the user a request comes from, recording that they were active.
+async fn find_active_user(db: &mut PgConnection, id: &str) -> sqlx::Result<Option<User>> {
+    let user = find_user(db, id).await?;
+    let now = now();
+    if let Some(user) = &user
+        && user
+            .last_seen_at
+            .is_none_or(|last_seen_at| now - last_seen_at > RECORD_USE_EVERY)
+    {
+        sqlx::query("UPDATE users SET last_seen_at = $2 WHERE id = $1")
+            .bind(&user.id)
+            .bind(now)
+            .execute(db)
+            .await?;
+    }
+    Ok(user)
 }
 
 async fn find_user(db: &mut PgConnection, id: &str) -> sqlx::Result<Option<User>> {
@@ -546,10 +564,11 @@ pub async fn sign_in_user(
     picture: Option<&str>,
 ) -> sqlx::Result<User> {
     sqlx::query_as(
-        "INSERT INTO users (id, provider, subject, email, name, picture, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO users (id, provider, subject, email, name, picture, created_at, last_seen_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
          ON CONFLICT (provider, subject) DO UPDATE
-         SET email = excluded.email, name = excluded.name, picture = excluded.picture
+         SET email = excluded.email, name = excluded.name, picture = excluded.picture,
+             last_seen_at = excluded.last_seen_at
          RETURNING *",
     )
     .bind(random_hex(16))

@@ -112,6 +112,7 @@ export interface User {
 
 export type AdminUser = User & {
   created_at: string;
+  last_seen_at: string | null;
   used: number;
   sites: Deployment[];
 };
