@@ -26,12 +26,17 @@ returns the token's user, and `DELETE /api/auth/me` deletes them with all their
 sites, files first, after which their tokens get 401. Both also return `admin`,
 whether the user's email is in `REDOOST_ADMIN_EMAILS`.
 
-`GET /api/admin/users` returns `{"limit", "users"}` for admins signed in to the
-dashboard, and 403 for anyone else, API tokens included: every user, newest
-first, with `created_at`, `last_seen_at` (their last sign-in or request, to the
+`GET /api/admin/users` returns `{"limit", "total", "page_size", "users"}` for
+admins signed in to the dashboard, and 403 for anyone else, API tokens included:
+a page of 50 users, most storage first, `?page=` counting from 1 and `?q=`
+matching emails, names and site addresses, with `total` counting every match.
+Each comes with `created_at`, `last_seen_at` (their last sign-in or request, to the
 minute, or null), `admin`, `used` as their storage counts against their own
 `limit`, `storage_limit` (the one an admin set, or null for the server's
 `limit`), and their ready `sites`. The same goes for these:
+
+- `GET /api/admin/stats` returns the server's totals: `users`, `active_users`
+  (seen in the last 30 days), `sites`, `sites_online`, and `storage_used`.
 
 - `PATCH /api/admin/users/{id}` with `{"storage_limit"}`, in bytes or null for
   `REDOOST_MAX_ACCOUNT_SIZE`, sets how much their sites may use. Uploads over it

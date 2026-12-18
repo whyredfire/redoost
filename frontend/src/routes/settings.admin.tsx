@@ -1,20 +1,19 @@
 import { formatBytes, online } from "@redoost/shared";
 import type { AdminUser } from "@redoost/shared";
-import { createFileRoute, useRouter } from "@tanstack/solid-router";
+import {
+  createFileRoute,
+  useNavigate,
+  useRouter,
+} from "@tanstack/solid-router";
 import { For, Show, createSignal } from "solid-js";
 
 import { ConfirmButton } from "@/components/confirm-button";
 import { SettingsSection } from "@/components/settings-section";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { formatDate, siteUrl } from "@/lib/format";
 import { loadSignedIn, loadToken } from "@/lib/session";
-
-const month = 30 * 24 * 60 * 60 * 1000;
-
-const activeThisMonth = (user: AdminUser) =>
-  user.last_seen_at !== null &&
-  Date.now() - Date.parse(user.last_seen_at) < month;
 
 const signedInApi = () => {
   const token = loadToken();
@@ -203,35 +202,45 @@ const UserRow = (props: {
   </li>
 );
 
+interface AdminSearch {
+  q?: string;
+  page?: number;
+}
+
 const AdminSettings = () => {
   const loaded = Route.useLoaderData();
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const router = useRouter();
   const reload = () => router.invalidate();
+  const page = () => search().page ?? 1;
+  let searchBox!: HTMLInputElement;
+
+  const show = (next: AdminSearch) =>
+    navigate({ search: { q: next.q || undefined, page: next.page } });
 
   return (
     <Show when={loaded()}>
       {(data) => {
-        const users = () => data().users.toSorted((a, b) => b.used - a.used);
-        const sites = () => data().users.flatMap((user) => user.sites);
+        const stats = () => data().stats;
+        const overview = () => data().overview;
 
         const totals = () => [
-          { label: "Users", value: data().users.length.toLocaleString() },
+          { label: "Users", value: stats().users.toLocaleString() },
           {
             label: "Active in the last 30 days",
-            value: data().users.filter(activeThisMonth).length.toLocaleString(),
+            value: stats().active_users.toLocaleString(),
           },
-          { label: "Sites", value: sites().length.toLocaleString() },
+          { label: "Sites", value: stats().sites.toLocaleString() },
           {
             label: "Sites online",
-            value: sites().filter(online).length.toLocaleString(),
+            value: stats().sites_online.toLocaleString(),
           },
-          {
-            label: "Storage used",
-            value: formatBytes(
-              data().users.reduce((sum, user) => sum + user.used, 0)
-            ),
-          },
+          { label: "Storage used", value: formatBytes(stats().storage_used) },
         ];
+
+        const first = () => (page() - 1) * overview().page_size;
+        const last = () => first() + overview().users.length;
 
         return (
           <div class="space-y-10">
@@ -255,17 +264,71 @@ const AdminSettings = () => {
               title="Users"
               description="Most storage first, with every published site."
             >
-              <ul class="bg-card shadow-raised divide-y rounded-xl text-sm">
-                <For each={users()}>
-                  {(user) => (
-                    <UserRow
-                      user={user}
-                      limit={data().limit}
-                      onChange={reload}
-                    />
-                  )}
-                </For>
-              </ul>
+              <search>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    show({ q: searchBox.value.trim() });
+                  }}
+                >
+                  <Input
+                    ref={searchBox}
+                    type="search"
+                    aria-label="Search users"
+                    placeholder="Search by email, name, or site address"
+                    value={search().q ?? ""}
+                  />
+                </form>
+              </search>
+              <Show
+                when={overview().users.length > 0}
+                fallback={
+                  <p class="text-muted-foreground rounded-xl border px-4 py-6 text-center text-sm">
+                    {search().q ? "No users match." : "No users on this page."}
+                  </p>
+                }
+              >
+                <ul class="bg-card shadow-raised divide-y rounded-xl text-sm">
+                  <For each={overview().users}>
+                    {(user) => (
+                      <UserRow
+                        user={user}
+                        limit={overview().limit}
+                        onChange={reload}
+                      />
+                    )}
+                  </For>
+                </ul>
+              </Show>
+              <Show
+                when={overview().total > overview().page_size || page() > 1}
+              >
+                <div class="text-muted-foreground flex items-center justify-between gap-4 text-sm">
+                  <span>
+                    {overview().users.length > 0
+                      ? `${first() + 1}–${last()} of ${overview().total.toLocaleString()}`
+                      : ""}
+                  </span>
+                  <div class="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page() === 1}
+                      onClick={() => show({ q: search().q, page: page() - 1 })}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={last() >= overview().total}
+                      onClick={() => show({ q: search().q, page: page() + 1 })}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              </Show>
             </SettingsSection>
           </div>
         );
@@ -274,8 +337,27 @@ const AdminSettings = () => {
   );
 };
 
+const isString = (value: unknown): value is string => typeof value === "string";
+
+const isLaterPage = (value: unknown): value is number =>
+  Number.isInteger(value) && Number(value) > 1;
+
 export const Route = createFileRoute("/settings/admin")({
-  loader: () => loadSignedIn((token) => api(token).adminUsers()),
+  validateSearch: (search) =>
+    ({
+      q: isString(search.q) && search.q ? search.q : undefined,
+      page: isLaterPage(search.page) ? search.page : undefined,
+    }) satisfies AdminSearch,
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) =>
+    loadSignedIn(async (token) => {
+      const [stats, overview] = await Promise.all([
+        api(token).adminStats(),
+        api(token).adminUsers(deps),
+      ]);
+
+      return { stats, overview };
+    }),
   head: () => ({ meta: [{ title: "Admin · redoost" }] }),
   component: AdminSettings,
   errorComponent: () => (

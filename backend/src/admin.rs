@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get};
 use axum::{Json, Router};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use crate::AppState;
 use crate::auth::{Principal, delete_account, is_admin};
@@ -17,6 +18,7 @@ use crate::models::{Deployment, SitesChange, User, UserChange, now};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/admin/users", get(list_users))
+        .route("/api/admin/stats", get(read_stats))
         .route(
             "/api/admin/users/{user_id}",
             delete(delete_user).patch(change_user),
@@ -27,10 +29,28 @@ pub fn router() -> Router<AppState> {
         )
 }
 
+// The same sum as used_storage in deployments.rs, for every user at once, so
+// pages can be sorted by it; a macro, as sqlx only takes SQL built at compile time
+macro_rules! used_by_owner {
+    () => {
+        "SELECT owner_id, sum(size)::bigint AS used FROM (
+             SELECT owner_id, storage_size + pending_size AS size FROM deployment
+             WHERE state = 'ready' OR locked_until > $1
+             UNION ALL
+             SELECT owner_id, size FROM discarded_folder WHERE delete_after > $1
+         ) AS counted GROUP BY owner_id"
+    };
+}
+
+const PAGE_SIZE: i64 = 50;
+
 #[derive(Serialize)]
 struct Overview {
     /// Bytes users' sites may use when an admin hasn't set their own limit
     limit: u64,
+    /// Users matching the search, on every page
+    total: i64,
+    page_size: i64,
     users: Vec<UserOverview>,
 }
 
@@ -53,34 +73,84 @@ struct UserOverview {
     sites: Vec<Deployment>,
 }
 
-// shortcut: loads every user and site in one response; paginate once there are thousands
+#[derive(sqlx::FromRow)]
+struct UserRow {
+    #[sqlx(flatten)]
+    user: User,
+    used: i64,
+    total: i64,
+}
+
+/// ?q= matches emails, names and site addresses; ?page= counts from 1.
+fn read_search(query: Option<&str>) -> ApiResult<(String, i64)> {
+    let mut search = String::new();
+    let mut page = 1;
+    for (name, value) in form_urlencoded::parse(query.unwrap_or_default().as_bytes()) {
+        match &*name {
+            "q" => search = value.trim().to_owned(),
+            "page" => {
+                page = value
+                    .parse()
+                    .ok()
+                    .filter(|page| *page >= 1)
+                    .ok_or_else(|| {
+                        ApiError::invalid(
+                            json!(["query", "page"]),
+                            "Input should be a whole number from 1",
+                        )
+                    })?;
+            }
+            _ => {}
+        }
+    }
+    Ok((search, page))
+}
+
+/// A LIKE pattern finding the text anywhere, with its wildcards taken literally.
+fn containing(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
+/// A page of users, most storage first.
 async fn list_users(
     State(state): State<AppState>,
     principal: Principal,
+    RawQuery(query): RawQuery,
 ) -> ApiResult<Json<Overview>> {
     principal.admin(&state.settings)?;
+    let (search, page) = read_search(query.as_deref())?;
     let mut db = state.db.acquire().await?;
-    let users: Vec<User> = sqlx::query_as("SELECT * FROM users ORDER BY created_at DESC")
-        .fetch_all(&mut *db)
-        .await?;
-    let sites: Vec<Deployment> =
-        sqlx::query_as("SELECT * FROM deployment WHERE state = 'ready' ORDER BY created_at DESC")
-            .fetch_all(&mut *db)
-            .await?;
-    // The same sum as used_storage in deployments.rs, for every user at once
-    let used: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
-        "SELECT owner_id, sum(size)::bigint FROM (
-             SELECT owner_id, storage_size + pending_size AS size FROM deployment
-             WHERE state = 'ready' OR locked_until > $1
-             UNION ALL
-             SELECT owner_id, size FROM discarded_folder WHERE delete_after > $1
-         ) AS counted GROUP BY owner_id",
-    )
+    let rows: Vec<UserRow> = sqlx::query_as(concat!(
+        "WITH used AS (",
+        used_by_owner!(),
+        ")
+         SELECT users.*, coalesce(used.used, 0)::bigint AS used, count(*) OVER () AS total
+         FROM users LEFT JOIN used ON used.owner_id = users.id
+         WHERE $2 = '' OR users.email ILIKE $3 OR users.name ILIKE $3 OR EXISTS (
+             SELECT FROM deployment WHERE owner_id = users.id AND slug ILIKE $3
+         )
+         ORDER BY used DESC, users.created_at DESC, users.id
+         LIMIT $4 OFFSET $5"
+    ))
     .bind(now())
+    .bind(&search)
+    .bind(containing(&search))
+    .bind(PAGE_SIZE)
+    .bind((page - 1) * PAGE_SIZE)
     .fetch_all(&mut *db)
-    .await?
-    .into_iter()
-    .collect();
+    .await?;
+    let ids: Vec<&str> = rows.iter().map(|row| row.user.id.as_str()).collect();
+    let sites: Vec<Deployment> = sqlx::query_as(
+        "SELECT * FROM deployment WHERE state = 'ready' AND owner_id = ANY($1)
+         ORDER BY created_at DESC",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *db)
+    .await?;
     let mut by_owner: HashMap<String, Vec<Deployment>> = HashMap::new();
     for site in sites {
         by_owner
@@ -90,21 +160,53 @@ async fn list_users(
     }
     let overview = Overview {
         limit: state.settings.max_account_size,
-        users: users
+        // Past the last page there are no rows to count with
+        total: rows.first().map_or(0, |row| row.total),
+        page_size: PAGE_SIZE,
+        users: rows
             .into_iter()
-            .map(|user| UserOverview {
+            .map(|UserRow { user, used, .. }| UserOverview {
                 created_at: user.created_at,
                 limit: user.account_limit(&state.settings),
                 storage_limit: user.storage_limit,
                 admin: is_admin(&state.settings, &user),
                 last_seen_at: user.last_seen_at,
-                used: used.get(&user.id).copied().unwrap_or(0),
+                used,
                 sites: by_owner.remove(&user.id).unwrap_or_default(),
                 user,
             })
             .collect(),
     };
     Ok(Json(overview))
+}
+
+/// Totals for the whole server.
+async fn read_stats(State(state): State<AppState>, principal: Principal) -> ApiResult<Json<Value>> {
+    principal.admin(&state.settings)?;
+    let now = now();
+    let (users, active_users, sites, sites_online, storage_used): (i64, i64, i64, i64, i64) =
+        sqlx::query_as(concat!(
+            "SELECT
+                 (SELECT count(*) FROM users),
+                 (SELECT count(*) FROM users WHERE last_seen_at > $2),
+                 (SELECT count(*) FROM deployment WHERE state = 'ready'),
+                 (SELECT count(*) FROM deployment WHERE state = 'ready' AND enabled
+                     AND (expires_at IS NULL OR expires_at > $1)),
+                 (SELECT coalesce(sum(used), 0)::bigint FROM (",
+            used_by_owner!(),
+            ") AS used)"
+        ))
+        .bind(now)
+        .bind(now - TimeDelta::days(30))
+        .fetch_one(&state.db)
+        .await?;
+    Ok(Json(json!({
+        "users": users,
+        "active_users": active_users,
+        "sites": sites,
+        "sites_online": sites_online,
+        "storage_used": storage_used,
+    })))
 }
 
 fn site_not_found() -> ApiError {

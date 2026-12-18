@@ -123,8 +123,19 @@ export type AdminUser = User & {
   sites: Deployment[];
 };
 
+export interface AdminStats {
+  users: number;
+  active_users: number;
+  sites: number;
+  sites_online: number;
+  storage_used: number;
+}
+
 export interface AdminOverview {
   limit: number;
+  /** Users matching the search, across every page */
+  total: number;
+  page_size: number;
   users: AdminUser[];
 }
 

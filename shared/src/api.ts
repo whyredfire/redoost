@@ -1,5 +1,6 @@
 import type {
   AdminOverview,
+  AdminStats,
   ApiToken,
   AuthConfig,
   CliLogin,
@@ -125,7 +126,20 @@ export const createApi = ({
     authConfig: () => read<AuthConfig>("/api/auth/config"),
     me: () => read<User>("/api/auth/me"),
     deleteMe: () => done("/api/auth/me", { method: "DELETE" }),
-    adminUsers: () => read<AdminOverview>("/api/admin/users"),
+    adminStats: () => read<AdminStats>("/api/admin/stats"),
+    adminUsers: ({ q, page }: { q?: string; page?: number } = {}) => {
+      const query = new URLSearchParams();
+
+      if (q) {
+        query.set("q", q);
+      }
+
+      if (page) {
+        query.set("page", String(page));
+      }
+
+      return read<AdminOverview>(`/api/admin/users?${query}`);
+    },
     adminChangeSite: (slug: string, enabled: boolean) =>
       read<Deployment>(`/api/admin/sites/${slug}`, json("PATCH", { enabled })),
     adminDeleteSite: (slug: string) =>

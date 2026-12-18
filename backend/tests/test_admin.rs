@@ -208,3 +208,69 @@ async fn admins_change_storage_limits() {
         .await;
     assert_eq!(own.status, 403);
 }
+
+#[tokio::test]
+async fn admins_search_and_page_through_users() {
+    let (app, admin) = with_admin().await;
+    let owner = app.new_token().await;
+    let slug = publish(&app, &owner).await;
+    for _ in 0..50 {
+        app.new_token().await;
+    }
+
+    let first = app.get("/api/admin/users", &admin).await.body;
+    assert_eq!(first["total"], json!(52));
+    assert_eq!(first["page_size"], json!(50));
+    assert_eq!(first["users"].as_array().unwrap().len(), 50);
+    // Most storage first
+    assert_eq!(first["users"][0]["sites"][0]["slug"], json!(slug));
+    let second = app.get("/api/admin/users?page=2", &admin).await.body;
+    assert_eq!(second["users"].as_array().unwrap().len(), 2);
+    let past = app.get("/api/admin/users?page=3", &admin).await.body;
+    assert_eq!(past["users"], json!([]));
+
+    let by_slug = app
+        .get(&format!("/api/admin/users?q={}", &slug[2..8]), &admin)
+        .await
+        .body;
+    assert_eq!(by_slug["total"], json!(1));
+    assert_eq!(by_slug["users"][0]["sites"][0]["slug"], json!(slug));
+    let by_email = app.get("/api/admin/users?q=DEV%40local", &admin).await.body;
+    assert_eq!(by_email["users"][0]["email"], json!("dev@localhost"));
+    // Wildcards are matched literally
+    let wildcard = app.get("/api/admin/users?q=%25", &admin).await.body;
+    assert_eq!(wildcard["total"], json!(0));
+
+    for page in ["0", "-1", "two"] {
+        let response = app
+            .get(&format!("/api/admin/users?page={page}"), &admin)
+            .await;
+        assert_eq!(response.status, 422, "{page}");
+    }
+}
+
+#[tokio::test]
+async fn admins_see_totals() {
+    let (app, admin) = with_admin().await;
+    let other = app.new_token().await;
+    let slug = publish(&app, &other).await;
+    publish(&app, &other).await;
+    let offline = json!({"enabled": false});
+    let site = format!("/api/admin/sites/{slug}");
+    assert_eq!(app.patch(&site, &admin, offline).await.status, 200);
+
+    let stats = app.get("/api/admin/stats", &admin).await;
+
+    assert_eq!(stats.status, 200);
+    assert_eq!(
+        stats.body,
+        json!({
+            "users": 2,
+            "active_users": 2,
+            "sites": 2,
+            "sites_online": 1,
+            "storage_used": 2,
+        })
+    );
+    assert_eq!(app.get("/api/admin/stats", &other).await.status, 403);
+}
