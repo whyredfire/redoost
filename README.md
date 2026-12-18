@@ -141,8 +141,9 @@ docker compose up --build --wait
 docker compose watch
 ```
 
-`docker compose watch` syncs source changes into the containers, where the API
-recompiles and restarts with cargo-watch and the frontend reloads in place;
+The API's source is bind-mounted, so it recompiles and restarts with cargo-watch
+as you save; `docker compose watch` syncs the frontend's source, which reloads in
+place, and
 `Cargo.toml` and lockfile changes rebuild the image. The frontend image builds
 from the repository root, since it needs `shared/` and the root `bun.lock`. The
 `Dockerfile.dev` images are for development only; `backend/Dockerfile` and
