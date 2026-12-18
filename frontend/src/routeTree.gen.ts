@@ -21,6 +21,7 @@ import { Route as CliIdRouteImport } from './routes/cli.$id'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAboutRouteImport } from './routes/settings.about'
 import { Route as SettingsAccountRouteImport } from './routes/settings.account'
+import { Route as SettingsAdminRouteImport } from './routes/settings.admin'
 import { Route as SettingsAppearanceRouteImport } from './routes/settings.appearance'
 import { Route as SettingsStorageRouteImport } from './routes/settings.storage'
 import { Route as SettingsTokensRouteImport } from './routes/settings.tokens'
@@ -86,6 +87,11 @@ const SettingsAccountRoute = SettingsAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => SettingsRoute,
 } as any)
+const SettingsAdminRoute = SettingsAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => SettingsRoute,
+} as any)
 const SettingsAppearanceRoute = SettingsAppearanceRouteImport.update({
   id: '/appearance',
   path: '/appearance',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/cli/$id': typeof CliIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/account': typeof SettingsAccountRoute
+  '/settings/admin': typeof SettingsAdminRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/storage': typeof SettingsStorageRoute
   '/settings/tokens': typeof SettingsTokensRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/cli/$id': typeof CliIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/account': typeof SettingsAccountRoute
+  '/settings/admin': typeof SettingsAdminRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/storage': typeof SettingsStorageRoute
   '/settings/tokens': typeof SettingsTokensRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/cli/$id': typeof CliIdRoute
   '/settings/about': typeof SettingsAboutRoute
   '/settings/account': typeof SettingsAccountRoute
+  '/settings/admin': typeof SettingsAdminRoute
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/storage': typeof SettingsStorageRoute
   '/settings/tokens': typeof SettingsTokensRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
     | '/cli/$id'
     | '/settings/about'
     | '/settings/account'
+    | '/settings/admin'
     | '/settings/appearance'
     | '/settings/storage'
     | '/settings/tokens'
@@ -192,6 +202,7 @@ export interface FileRouteTypes {
     | '/cli/$id'
     | '/settings/about'
     | '/settings/account'
+    | '/settings/admin'
     | '/settings/appearance'
     | '/settings/storage'
     | '/settings/tokens'
@@ -210,6 +221,7 @@ export interface FileRouteTypes {
     | '/cli/$id'
     | '/settings/about'
     | '/settings/account'
+    | '/settings/admin'
     | '/settings/appearance'
     | '/settings/storage'
     | '/settings/tokens'
@@ -316,6 +328,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof SettingsAccountRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/admin': {
+      id: '/settings/admin'
+      path: '/admin'
+      fullPath: '/settings/admin'
+      preLoaderRoute: typeof SettingsAdminRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/appearance': {
       id: '/settings/appearance'
       path: '/appearance'
@@ -350,6 +369,7 @@ declare module '@tanstack/solid-router' {
 interface SettingsRouteChildren {
   SettingsAboutRoute: typeof SettingsAboutRoute
   SettingsAccountRoute: typeof SettingsAccountRoute
+  SettingsAdminRoute: typeof SettingsAdminRoute
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
   SettingsStorageRoute: typeof SettingsStorageRoute
   SettingsTokensRoute: typeof SettingsTokensRoute
@@ -359,6 +379,7 @@ interface SettingsRouteChildren {
 const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsAboutRoute: SettingsAboutRoute,
   SettingsAccountRoute: SettingsAccountRoute,
+  SettingsAdminRoute: SettingsAdminRoute,
   SettingsAppearanceRoute: SettingsAppearanceRoute,
   SettingsStorageRoute: SettingsStorageRoute,
   SettingsTokensRoute: SettingsTokensRoute,

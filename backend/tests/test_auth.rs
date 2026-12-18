@@ -68,6 +68,7 @@ async fn dev_sign_in() {
             "email": "dev@localhost",
             "name": "Dev User",
             "picture": null,
+            "admin": false,
         })
     );
     let expires_in = claims(body["token"].as_str().unwrap())["exp"]
@@ -644,6 +645,7 @@ async fn oidc_sign_in() {
             "email": "ada@example.com",
             "name": "Ada Lovelace",
             "picture": "https://lh3.googleusercontent.com/a/ada",
+            "admin": false,
         })
     );
     let token = body["token"].as_str().unwrap();

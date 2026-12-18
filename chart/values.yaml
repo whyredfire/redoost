@@ -82,6 +82,8 @@ api:
   # its owner's storage
   keptVersions: 5
   uploadWindow: PT1H
+  # Comma-separated emails of users who see every user and site in Settings → Admin
+  adminEmails: ""
   resources:
     requests:
       cpu: 10m

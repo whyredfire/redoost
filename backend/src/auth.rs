@@ -121,6 +121,15 @@ impl Principal {
     }
 
     // Reading comes with every scope, so only publishing and managing are checked
+    // Dashboard sessions only, so an admin's API token can't read every account
+    pub fn admin(&self, settings: &Settings) -> ApiResult<&User> {
+        let user = self.signed_in()?;
+        if !is_admin(settings, user) {
+            return Err(ApiError::new(StatusCode::FORBIDDEN, "Admins only"));
+        }
+        Ok(user)
+    }
+
     pub fn needs(&self, scope: Scope) -> ApiResult<()> {
         match &self.token {
             Some(token) if !token.scopes.contains(&scope) => Err(ApiError::new(
@@ -224,8 +233,12 @@ async fn read_config(State(state): State<AppState>) -> ApiResult<Json<Value>> {
     })))
 }
 
-async fn read_user(principal: Principal) -> Json<User> {
-    Json(principal.user)
+async fn read_user(State(state): State<AppState>, principal: Principal) -> Json<Me> {
+    let admin = principal.admin(&state.settings).is_ok();
+    Json(Me {
+        user: principal.user,
+        admin,
+    })
 }
 
 async fn delete_user(State(state): State<AppState>, principal: Principal) -> ApiResult<StatusCode> {
@@ -446,7 +459,21 @@ struct Token {
     /// Bearer token for the API
     token: String,
     /// Who the token belongs to
+    user: Me,
+}
+
+/// The signed-in user, and whether they can open the admin dashboard.
+#[derive(Serialize)]
+struct Me {
+    #[serde(flatten)]
     user: User,
+    admin: bool,
+}
+
+pub fn is_admin(settings: &Settings, user: &User) -> bool {
+    user.email
+        .as_ref()
+        .is_some_and(|email| settings.admin_emails.contains(&email.to_lowercase()))
 }
 
 async fn claim_cli_login(
@@ -496,6 +523,8 @@ async fn claim_cli_login(
     )
     .await?;
     tx.commit().await?;
+    // API tokens can't open the admin dashboard, whoever they belong to
+    let user = Me { user, admin: false };
     Ok(Json(Token { token, user }).into_response())
 }
 
@@ -537,7 +566,10 @@ pub async fn sign_in_user(
 fn session(settings: &Settings, user: User) -> Json<Token> {
     Json(Token {
         token: create_token(settings, &user.id),
-        user,
+        user: Me {
+            admin: is_admin(settings, &user),
+            user,
+        },
     })
 }
 

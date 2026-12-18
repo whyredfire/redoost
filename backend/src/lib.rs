@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod auth;
 pub mod cleanup;
 pub mod config;
@@ -58,6 +59,7 @@ impl AppState {
 
 pub fn app(state: AppState) -> Router {
     Router::new()
+        .merge(admin::router())
         .merge(auth::router(&state.settings))
         .merge(deployments::router())
         .merge(sites::router())

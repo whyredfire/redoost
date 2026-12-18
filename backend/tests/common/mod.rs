@@ -92,6 +92,7 @@ pub async fn serial() -> MutexGuard<'static, ()> {
         "REDOOST_UPLOAD_WINDOW",
         "REDOOST_MAX_ACCOUNT_SIZE",
         "REDOOST_KEPT_VERSIONS",
+        "REDOOST_ADMIN_EMAILS",
     ] {
         remove_env(name);
     }

@@ -106,6 +106,19 @@ export interface User {
   email: string | null;
   name: string | null;
   picture: string | null;
+  /** Whether the user can open the admin dashboard */
+  admin: boolean;
+}
+
+export type AdminUser = User & {
+  created_at: string;
+  used: number;
+  sites: Deployment[];
+};
+
+export interface AdminOverview {
+  limit: number;
+  users: AdminUser[];
 }
 
 export interface SignedIn {

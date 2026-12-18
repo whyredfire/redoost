@@ -1,4 +1,5 @@
 import type {
+  AdminOverview,
   ApiToken,
   AuthConfig,
   CliLogin,
@@ -124,6 +125,7 @@ export const createApi = ({
     authConfig: () => read<AuthConfig>("/api/auth/config"),
     me: () => read<User>("/api/auth/me"),
     deleteMe: () => done("/api/auth/me", { method: "DELETE" }),
+    adminUsers: () => read<AdminOverview>("/api/admin/users"),
     signIn: (code: string, codeVerifier: string, redirectUri: string) =>
       read<SignedIn>(
         "/api/auth/token",

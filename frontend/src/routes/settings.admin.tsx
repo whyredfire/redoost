@@ -1,0 +1,131 @@
+import { formatBytes, online } from "@redoost/shared";
+import type { AdminUser } from "@redoost/shared";
+import { createFileRoute } from "@tanstack/solid-router";
+import { For, Show } from "solid-js";
+
+import { SettingsSection } from "@/components/settings-section";
+import { api } from "@/lib/api";
+import { siteUrl } from "@/lib/format";
+import { loadSignedIn } from "@/lib/session";
+
+const date = (value: string) => new Date(value).toLocaleDateString();
+
+const UserRow = (props: { user: AdminUser; limit: number }) => (
+  <li class="space-y-1.5 px-4 py-3">
+    <div class="flex items-baseline justify-between gap-4">
+      <span class="truncate">
+        {props.user.name ?? props.user.email ?? props.user.id}
+        <Show when={props.user.name && props.user.email}>
+          <span class="text-muted-foreground"> · {props.user.email}</span>
+        </Show>
+      </span>
+      <span class="text-muted-foreground shrink-0 font-mono">
+        {formatBytes(props.user.used)} of {formatBytes(props.limit)}
+      </span>
+    </div>
+    <div class="bg-muted h-1 overflow-hidden rounded-full">
+      <div
+        class="bg-brand h-full rounded-full"
+        style={{
+          width: `${Math.min((props.user.used / props.limit) * 100, 100)}%`,
+        }}
+      />
+    </div>
+    <p class="text-muted-foreground text-xs">
+      Joined {date(props.user.created_at)} · {props.user.sites.length}{" "}
+      {props.user.sites.length === 1 ? "site" : "sites"}
+    </p>
+    <Show when={props.user.sites.length > 0}>
+      <ul class="text-muted-foreground space-y-0.5 pt-1 text-xs">
+        <For each={props.user.sites}>
+          {(site) => (
+            <li class="flex justify-between gap-4">
+              <a
+                href={siteUrl(site.slug) ?? undefined}
+                target="_blank"
+                rel="noreferrer"
+                class="truncate font-mono hover:underline"
+              >
+                {site.slug}
+                {online(site) ? "" : " (offline)"}
+              </a>
+              <span class="shrink-0 font-mono">
+                {formatBytes(site.storage_size)} · {site.version_count}v
+              </span>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Show>
+  </li>
+);
+
+const AdminSettings = () => {
+  const loaded = Route.useLoaderData();
+
+  return (
+    <Show when={loaded()}>
+      {(data) => {
+        const users = () => data().users.toSorted((a, b) => b.used - a.used);
+        const sites = () => data().users.flatMap((user) => user.sites);
+
+        const totals = () => [
+          { label: "Users", value: data().users.length.toLocaleString() },
+          { label: "Sites", value: sites().length.toLocaleString() },
+          {
+            label: "Sites online",
+            value: sites().filter(online).length.toLocaleString(),
+          },
+          {
+            label: "Storage used",
+            value: formatBytes(
+              data().users.reduce((sum, user) => sum + user.used, 0)
+            ),
+          },
+        ];
+
+        return (
+          <div class="space-y-10">
+            <SettingsSection
+              title="Overview"
+              description="Everyone on this server."
+            >
+              <dl class="bg-card shadow-raised divide-y rounded-xl text-sm">
+                <For each={totals()}>
+                  {(row) => (
+                    <div class="flex justify-between gap-4 px-4 py-3">
+                      <dt class="text-muted-foreground">{row.label}</dt>
+                      <dd class="font-mono">{row.value}</dd>
+                    </div>
+                  )}
+                </For>
+              </dl>
+            </SettingsSection>
+
+            <SettingsSection
+              title="Users"
+              description="Most storage first, with every published site."
+            >
+              <ul class="bg-card shadow-raised divide-y rounded-xl text-sm">
+                <For each={users()}>
+                  {(user) => <UserRow user={user} limit={data().limit} />}
+                </For>
+              </ul>
+            </SettingsSection>
+          </div>
+        );
+      }}
+    </Show>
+  );
+};
+
+export const Route = createFileRoute("/settings/admin")({
+  loader: () => loadSignedIn((token) => api(token).adminUsers()),
+  head: () => ({ meta: [{ title: "Admin · redoost" }] }),
+  component: AdminSettings,
+  errorComponent: () => (
+    <p role="alert" class="text-destructive text-sm">
+      Users couldn't be loaded. Only admins can see this page.
+    </p>
+  ),
+});

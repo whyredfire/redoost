@@ -6,10 +6,12 @@ import {
   Info,
   KeyRound,
   Palette,
+  Server,
   UserRound,
 } from "@/components/icons";
 import { PageHeading } from "@/components/page-heading";
 import { SignInPrompt } from "@/components/sign-in-prompt";
+import { signedInUser } from "@/lib/auth";
 import { useToken } from "@/lib/session";
 
 const sections = [
@@ -19,6 +21,12 @@ const sections = [
   { to: "/settings/appearance", label: "Appearance", icon: Palette },
   { to: "/settings/about", label: "About", icon: Info },
 ] as const;
+
+const adminSection = {
+  to: "/settings/admin",
+  label: "Admin",
+  icon: Server,
+} as const;
 
 const SettingsLayout = () => {
   const token = useToken();
@@ -39,7 +47,11 @@ const SettingsLayout = () => {
       <PageHeading title="Settings" />
       <div class="grid gap-8 md:grid-cols-[12rem_minmax(0,1fr)]">
         <nav class="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col">
-          <For each={sections}>
+          <For
+            each={
+              signedInUser()?.admin ? [...sections, adminSection] : sections
+            }
+          >
             {(section) => (
               <Link
                 to={section.to}

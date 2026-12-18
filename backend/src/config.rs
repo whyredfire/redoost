@@ -34,6 +34,8 @@ pub struct Settings {
     pub oidc_client_secret: Option<String>,
     /// Let anyone sign in as a dev user, for development
     pub dev_sign_in: bool,
+    /// Emails of users who can see every user, site and storage use, lowercase
+    pub admin_emails: Vec<String>,
 
     /// S3 endpoint used by the backend
     pub s3_endpoint: Url,
@@ -85,6 +87,12 @@ impl Settings {
             oidc_client_id: optional("OIDC_CLIENT_ID"),
             oidc_client_secret: optional("OIDC_CLIENT_SECRET"),
             dev_sign_in: parse("DEV_SIGN_IN", false, boolean)?,
+            admin_emails: optional("ADMIN_EMAILS")
+                .unwrap_or_default()
+                .split(',')
+                .map(|email| email.trim().to_lowercase())
+                .filter(|email| !email.is_empty())
+                .collect(),
             s3_endpoint: http_url("S3_ENDPOINT", &required("S3_ENDPOINT")?)?,
             s3_public_endpoint: http_url("S3_PUBLIC_ENDPOINT", &required("S3_PUBLIC_ENDPOINT")?)?,
             s3_region: required("S3_REGION")?,

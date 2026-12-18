@@ -201,6 +201,7 @@ values.
 | `REDOOST_OIDC_CLIENT_ID` | | OIDC client ID, with `<app origin>/auth/callback` as its redirect URI |
 | `REDOOST_OIDC_CLIENT_SECRET` | | OIDC client secret |
 | `REDOOST_DEV_SIGN_IN` | `false` | Sign in as a local dev user instead of with an OIDC provider; for development only |
+| `REDOOST_ADMIN_EMAILS` | | Comma-separated emails of users who see Settings → Admin: every user, their sites, and storage use |
 
 In Compose, the sites Nginx also reads `REDOOST_SITES_DOMAIN`,
 `REDOOST_API_UPSTREAM`, and `REDOOST_S3_WEBSITE_UPSTREAM`, and the dev server

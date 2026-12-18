@@ -23,7 +23,13 @@ deployments 403. JWTs are valid for 30 days, and users sign in one of two ways:
 `GET /api/auth/config` returns the authorization endpoint, client ID, and
 scope to sign in with as `oidc`, and whether dev sign-in is on as `dev`. `GET /api/auth/me`
 returns the token's user, and `DELETE /api/auth/me` deletes them with all their
-sites, files first, after which their tokens get 401.
+sites, files first, after which their tokens get 401. Both also return `admin`,
+whether the user's email is in `REDOOST_ADMIN_EMAILS`.
+
+`GET /api/admin/users` returns `{"limit", "users"}` for admins signed in to the
+dashboard, and 403 for anyone else, API tokens included: every user, newest
+first, with `created_at`, `used` as their storage counts against `limit`, and
+their ready `sites`.
 
 The CLI signs in through the browser: `POST /api/auth/cli` returns an `id` and
 `secret`, and the CLI prints `<app origin>/cli/<id>` for a signed-in user to
