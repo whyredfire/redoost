@@ -5,6 +5,7 @@ import {
   CalendarClock as CalendarClockNode,
   Check as CheckNode,
   ChevronDown as ChevronDownNode,
+  ChevronLeft as ChevronLeftNode,
   ChevronRight as ChevronRightNode,
   ChevronUp as ChevronUpNode,
   Circle as CircleNode,
@@ -32,6 +33,7 @@ import {
   Sun as SunNode,
   Trash2 as Trash2Node,
   UserRound as UserRoundNode,
+  Users as UsersNode,
   X as XNode,
 } from "lucide";
 import type { IconNode } from "lucide";
@@ -80,6 +82,7 @@ export const Bot = icon("bot", BotNode);
 export const CalendarClock = icon("calendar-clock", CalendarClockNode);
 export const Check = icon("check", CheckNode);
 export const ChevronDown = icon("chevron-down", ChevronDownNode);
+export const ChevronLeft = icon("chevron-left", ChevronLeftNode);
 export const ChevronRight = icon("chevron-right", ChevronRightNode);
 export const ChevronUp = icon("chevron-up", ChevronUpNode);
 export const Circle = icon("circle", CircleNode);
@@ -107,6 +110,7 @@ export const Settings = icon("settings", SettingsNode);
 export const Sun = icon("sun", SunNode);
 export const Trash2 = icon("trash-2", Trash2Node);
 export const UserRound = icon("user-round", UserRoundNode);
+export const Users = icon("users", UsersNode);
 export const X = icon("x", XNode);
 export const XIcon = X;
 export const CheckIcon = Check;

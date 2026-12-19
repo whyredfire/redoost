@@ -1,5 +1,6 @@
 import { formatBytes, online } from "@redoost/shared";
-import type { AdminUser } from "@redoost/shared";
+import type { AdminUser, Deployment } from "@redoost/shared";
+import type { JSX } from "@solidjs/web";
 import {
   createFileRoute,
   useNavigate,
@@ -8,10 +9,28 @@ import {
 import { For, Show, createSignal } from "solid-js";
 
 import { ConfirmButton } from "@/components/confirm-button";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Globe,
+  HardDrive,
+  Pencil,
+  Power,
+  Search,
+  Trash2,
+  Users,
+} from "@/components/icons";
+import type { LucideIcon } from "@/components/icons";
+import { LiveDot } from "@/components/live-dot";
 import { SettingsSection } from "@/components/settings-section";
+import { indicatorColor } from "@/components/storage-usage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import { UserAvatar } from "@/components/user-avatar";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { formatDate, siteUrl } from "@/lib/format";
 import { loadSignedIn, loadToken } from "@/lib/session";
 
@@ -25,11 +44,26 @@ const signedInApi = () => {
   return api(token);
 };
 
-const linkButton = "hover:text-foreground underline underline-offset-2";
-
 const gib = 1024 ** 3;
 
 const inGib = (bytes: number) => String(Number((bytes / gib).toFixed(3)));
+
+const percentOf = (used: number, limit: number) =>
+  limit ? Math.min((used / limit) * 100, 100) : 100;
+
+const plural = (count: number, word: string) =>
+  `${count.toLocaleString()} ${count === 1 ? word : `${word}s`}`;
+
+const Badge = (props: { children: JSX.Element; class?: string }) => (
+  <span
+    class={cn(
+      "chip chip-plain text-ink-2 rounded-chip inline-flex shrink-0 items-center px-1.5 py-px font-sans text-[11px] font-medium",
+      props.class
+    )}
+  >
+    {props.children}
+  </span>
+);
 
 const LimitButton = (props: {
   user: AdminUser;
@@ -72,134 +106,220 @@ const LimitButton = (props: {
           onInput={(event) => setValue(event.currentTarget.value)}
         />
       }
-      as="button"
-      type="button"
-      class={linkButton}
+      variant="outline"
+      size="sm"
     >
+      <Pencil />
       Change limit
     </ConfirmButton>
   );
 };
 
+const SiteRow = (props: {
+  site: Deployment;
+  onChange: () => Promise<void>;
+}) => (
+  <li class="hover:bg-muted/40 flex items-center gap-3 py-2 pr-2 pl-3 transition-colors">
+    <LiveDot off={!online(props.site)} />
+    <div class="min-w-0 flex-1">
+      <a
+        href={siteUrl(props.site.slug) ?? undefined}
+        target="_blank"
+        rel="noreferrer"
+        class="block w-fit max-w-full truncate font-mono text-sm hover:underline"
+      >
+        {props.site.slug}
+      </a>
+      <p class="text-muted-foreground truncate font-mono text-xs">
+        {formatBytes(props.site.storage_size)} ·{" "}
+        {plural(props.site.version_count, "version")} ·{" "}
+        {formatDate(props.site.created_at)}
+      </p>
+    </div>
+    <Show when={!props.site.enabled}>
+      <Badge class="text-danger [--chip-bg:none] [--chip:var(--danger)]">
+        Taken offline
+      </Badge>
+    </Show>
+    <ConfirmButton
+      label={props.site.enabled ? "Take offline" : "Bring online"}
+      question={`${props.site.enabled ? "Take" : "Bring"} ${props.site.slug} ${props.site.enabled ? "offline" : "online"}?`}
+      warning={
+        props.site.enabled
+          ? "Visitors get an error page until it's brought back online. Its owner can bring it back too."
+          : "Visitors can reach it again."
+      }
+      action={props.site.enabled ? "Take offline" : "Bring online"}
+      onConfirm={async () => {
+        await signedInApi().adminChangeSite(
+          props.site.slug,
+          !props.site.enabled
+        );
+        await props.onChange();
+      }}
+      variant="ghost"
+      size="icon-sm"
+      aria-label={`${props.site.enabled ? "Take" : "Bring"} ${props.site.slug} ${props.site.enabled ? "offline" : "online"}`}
+    >
+      <Power />
+    </ConfirmButton>
+    <ConfirmButton
+      label="Delete site"
+      question={`Delete ${props.site.slug}?`}
+      warning="The site and every kept version are deleted. This can't be undone."
+      action="Delete site"
+      onConfirm={async () => {
+        await signedInApi().adminDeleteSite(props.site.slug);
+        await props.onChange();
+      }}
+      variant="ghost"
+      size="icon-sm"
+      class="hover:text-danger"
+      aria-label={`Delete ${props.site.slug}`}
+    >
+      <Trash2 />
+    </ConfirmButton>
+  </li>
+);
+
 const UserRow = (props: {
   user: AdminUser;
   limit: number;
   onChange: () => Promise<void>;
-}) => (
-  <li class="space-y-1.5 px-4 py-3">
-    <div class="flex items-baseline justify-between gap-4">
-      <span class="truncate">
-        {props.user.name ?? props.user.email ?? props.user.id}
-        <Show when={props.user.name && props.user.email}>
-          <span class="text-muted-foreground"> · {props.user.email}</span>
-        </Show>
-      </span>
-      <span class="text-muted-foreground shrink-0 font-mono">
-        {formatBytes(props.user.used)} of {formatBytes(props.user.limit)}
-        {props.user.storage_limit === null ? "" : " (custom)"}
-      </span>
-    </div>
-    <div class="bg-muted h-1 overflow-hidden rounded-full">
-      <div
-        class="bg-brand h-full rounded-full"
-        style={{
-          width: `${props.user.limit ? Math.min((props.user.used / props.user.limit) * 100, 100) : 100}%`,
-        }}
-      />
-    </div>
-    <p class="text-muted-foreground text-xs">
-      Joined {formatDate(props.user.created_at)} ·{" "}
-      {props.user.last_seen_at
-        ? `Last active ${formatDate(props.user.last_seen_at)}`
-        : "Never active"}{" "}
-      · {props.user.sites.length}{" "}
-      {props.user.sites.length === 1 ? "site" : "sites"}
-      {" · "}
-      <LimitButton
-        user={props.user}
-        serverLimit={props.limit}
-        onChange={props.onChange}
-      />
-      <Show when={!props.user.admin}>
-        {" · "}
-        <ConfirmButton
-          question={`Delete ${props.user.email ?? "this user"}?`}
-          warning="Their account, sites, files, and tokens are deleted. This can't be undone."
-          action="Delete user"
-          onConfirm={async () => {
-            await signedInApi().adminDeleteUser(props.user.id);
-            await props.onChange();
-          }}
-          as="button"
-          type="button"
-          class={linkButton}
-        >
-          Delete user
-        </ConfirmButton>
-      </Show>
-    </p>
-    <Show when={props.user.sites.length > 0}>
-      <ul class="text-muted-foreground space-y-0.5 pt-1 text-xs">
-        <For each={props.user.sites}>
-          {(site) => (
-            <li class="flex justify-between gap-4">
-              <a
-                href={siteUrl(site.slug) ?? undefined}
-                target="_blank"
-                rel="noreferrer"
-                class="truncate font-mono hover:underline"
-              >
-                {site.slug}
-                {online(site) ? "" : " (offline)"}
-              </a>
-              <span class="shrink-0">
-                <span class="font-mono">
-                  {formatBytes(site.storage_size)} · {site.version_count}v
-                </span>
-                {" · "}
-                <ConfirmButton
-                  question={`${site.enabled ? "Take" : "Bring"} ${site.slug} ${site.enabled ? "offline" : "online"}?`}
-                  warning={
-                    site.enabled
-                      ? "Visitors get an error page until it's brought back online. Its owner can bring it back too."
-                      : "Visitors can reach it again."
-                  }
-                  action={site.enabled ? "Take offline" : "Bring online"}
-                  onConfirm={async () => {
-                    await signedInApi().adminChangeSite(
-                      site.slug,
-                      !site.enabled
-                    );
-                    await props.onChange();
-                  }}
-                  as="button"
-                  type="button"
-                  class={linkButton}
-                >
-                  {site.enabled ? "Take offline" : "Bring online"}
-                </ConfirmButton>
-                {" · "}
-                <ConfirmButton
-                  question={`Delete ${site.slug}?`}
-                  warning="The site and every kept version are deleted. This can't be undone."
-                  action="Delete site"
-                  onConfirm={async () => {
-                    await signedInApi().adminDeleteSite(site.slug);
-                    await props.onChange();
-                  }}
-                  as="button"
-                  type="button"
-                  class={linkButton}
-                >
-                  Delete
-                </ConfirmButton>
+}) => {
+  const percentage = () => percentOf(props.user.used, props.user.limit);
+
+  return (
+    <li>
+      <details class="group">
+        <summary class="hover:bg-muted/40 grid cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors sm:grid-cols-[auto_minmax(0,1fr)_10rem_5rem_auto] sm:gap-x-4 [&::-webkit-details-marker]:hidden">
+          <UserAvatar user={props.user} class="size-9" />
+          <div class="min-w-0">
+            <p class="flex items-center gap-2 text-sm font-medium">
+              <span class="truncate">
+                {props.user.name ?? props.user.email ?? props.user.id}
               </span>
-            </li>
-          )}
-        </For>
-      </ul>
-    </Show>
-  </li>
+              <Show when={props.user.admin}>
+                <Badge class="text-brand [--chip-bg:none] [--chip:var(--brand)]">
+                  Admin
+                </Badge>
+              </Show>
+            </p>
+            <p class="text-muted-foreground truncate text-xs">
+              <Show when={props.user.name && props.user.email}>
+                {props.user.email} ·{" "}
+              </Show>
+              {props.user.last_seen_at
+                ? `Active ${formatDate(props.user.last_seen_at)}`
+                : "Never active"}
+            </p>
+          </div>
+          <div class="col-span-full row-start-2 space-y-1.5 sm:col-span-1 sm:row-start-auto">
+            <p class="flex justify-between gap-2 font-mono text-xs">
+              <span>{formatBytes(props.user.used)}</span>
+              <span class="text-muted-foreground">
+                {formatBytes(props.user.limit)}
+              </span>
+            </p>
+            <Progress
+              value={props.user.used > 0 ? Math.max(percentage(), 2) : 0}
+              class={cn("h-1.5", indicatorColor(percentage()))}
+              aria-label={`${props.user.email ?? "User"}'s storage used`}
+            />
+          </div>
+          <span class="text-muted-foreground hidden text-right font-mono text-xs sm:block">
+            {plural(props.user.sites.length, "site")}
+          </span>
+          <ChevronDown class="text-muted-foreground size-4 transition-transform group-open:rotate-180" />
+        </summary>
+
+        <div class="bg-muted/30 space-y-4 border-t px-4 py-4 sm:pl-17">
+          <dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-xs sm:grid-cols-4">
+            <div>
+              <dt class="text-muted-foreground">Joined</dt>
+              <dd class="mt-0.5">{formatDate(props.user.created_at)}</dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">Last active</dt>
+              <dd class="mt-0.5">
+                {props.user.last_seen_at
+                  ? formatDate(props.user.last_seen_at)
+                  : "Never"}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">Storage limit</dt>
+              <dd class="mt-0.5 flex items-center gap-1.5">
+                {formatBytes(props.user.limit)}
+                <Show when={props.user.storage_limit !== null}>
+                  <Badge>Custom</Badge>
+                </Show>
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">Used</dt>
+              <dd class="mt-0.5">{Number(percentage().toFixed(1))}%</dd>
+            </div>
+          </dl>
+
+          <Show
+            when={props.user.sites.length > 0}
+            fallback={
+              <p class="text-muted-foreground text-xs">No sites published.</p>
+            }
+          >
+            <ul class="bg-card shadow-raised divide-y overflow-hidden rounded-xl">
+              <For each={props.user.sites}>
+                {(site) => <SiteRow site={site} onChange={props.onChange} />}
+              </For>
+            </ul>
+          </Show>
+
+          <div class="flex flex-wrap gap-2">
+            <LimitButton
+              user={props.user}
+              serverLimit={props.limit}
+              onChange={props.onChange}
+            />
+            <Show when={!props.user.admin}>
+              <ConfirmButton
+                question={`Delete ${props.user.email ?? "this user"}?`}
+                warning="Their account, sites, files, and tokens are deleted. This can't be undone."
+                action="Delete user"
+                onConfirm={async () => {
+                  await signedInApi().adminDeleteUser(props.user.id);
+                  await props.onChange();
+                }}
+                variant="destructive"
+                size="sm"
+              >
+                <Trash2 />
+                Delete user
+              </ConfirmButton>
+            </Show>
+          </div>
+        </div>
+      </details>
+    </li>
+  );
+};
+
+const StatTile = (props: {
+  label: string;
+  value: string;
+  detail: string;
+  icon: LucideIcon;
+}) => (
+  <div class="bg-card shadow-raised rounded-card space-y-3 p-4">
+    <p class="text-muted-foreground flex items-center gap-2 text-xs font-medium">
+      <props.icon class="size-3.5" />
+      {props.label}
+    </p>
+    <p class="text-2xl font-semibold tracking-tight tabular-nums">
+      {props.value}
+    </p>
+    <p class="text-muted-foreground text-xs">{props.detail}</p>
+  </div>
 );
 
 interface AdminSearch {
@@ -225,19 +345,7 @@ const AdminSettings = () => {
         const stats = () => data().stats;
         const overview = () => data().overview;
 
-        const totals = () => [
-          { label: "Users", value: stats().users.toLocaleString() },
-          {
-            label: "Active in the last 30 days",
-            value: stats().active_users.toLocaleString(),
-          },
-          { label: "Sites", value: stats().sites.toLocaleString() },
-          {
-            label: "Sites online",
-            value: stats().sites_online.toLocaleString(),
-          },
-          { label: "Storage used", value: formatBytes(stats().storage_used) },
-        ];
+        const offline = () => stats().sites - stats().sites_online;
 
         const first = () => (page() - 1) * overview().page_size;
         const last = () => first() + overview().users.length;
@@ -248,83 +356,116 @@ const AdminSettings = () => {
               title="Overview"
               description="Everyone on this server."
             >
-              <dl class="bg-card shadow-raised divide-y rounded-xl text-sm">
-                <For each={totals()}>
-                  {(row) => (
-                    <div class="flex justify-between gap-4 px-4 py-3">
-                      <dt class="text-muted-foreground">{row.label}</dt>
-                      <dd class="font-mono">{row.value}</dd>
-                    </div>
-                  )}
-                </For>
-              </dl>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <StatTile
+                  icon={Users}
+                  label="Users"
+                  value={stats().users.toLocaleString()}
+                  detail={`${stats().active_users.toLocaleString()} active in the last 30 days`}
+                />
+                <StatTile
+                  icon={Globe}
+                  label="Sites"
+                  value={stats().sites.toLocaleString()}
+                  detail={
+                    offline() > 0
+                      ? `${stats().sites_online.toLocaleString()} online, ${offline().toLocaleString()} offline`
+                      : "All online"
+                  }
+                />
+                <StatTile
+                  icon={HardDrive}
+                  label="Storage used"
+                  value={formatBytes(stats().storage_used)}
+                  detail={`${formatBytes(overview().limit)} per user by default`}
+                />
+              </div>
             </SettingsSection>
 
             <SettingsSection
               title="Users"
-              description="Most storage first, with every published site."
+              description="Most storage first. Open a user to manage their sites and limit."
             >
-              <search>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    show({ q: searchBox.value.trim() });
-                  }}
-                >
-                  <Input
-                    ref={searchBox}
-                    type="search"
-                    aria-label="Search users"
-                    placeholder="Search by email, name, or site address"
-                    value={search().q ?? ""}
-                  />
-                </form>
-              </search>
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <search class="sm:max-w-xs sm:flex-1">
+                  <form
+                    class="relative"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      show({ q: searchBox.value.trim() });
+                    }}
+                  >
+                    <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                    <Input
+                      ref={searchBox}
+                      type="search"
+                      class="pl-9"
+                      aria-label="Search users"
+                      placeholder="Email, name, or site address"
+                      value={search().q ?? ""}
+                    />
+                  </form>
+                </search>
+                <p class="text-muted-foreground text-xs">
+                  {search().q
+                    ? `${plural(overview().total, "user")} matching “${search().q}”`
+                    : plural(overview().total, "user")}
+                </p>
+              </div>
               <Show
                 when={overview().users.length > 0}
                 fallback={
-                  <p class="text-muted-foreground rounded-xl border px-4 py-6 text-center text-sm">
+                  <p class="text-muted-foreground rounded-xl border border-dashed px-4 py-10 text-center text-sm">
                     {search().q ? "No users match." : "No users on this page."}
                   </p>
                 }
               >
-                <ul class="bg-card shadow-raised divide-y rounded-xl text-sm">
-                  <For each={overview().users}>
-                    {(user) => (
-                      <UserRow
-                        user={user}
-                        limit={overview().limit}
-                        onChange={reload}
-                      />
-                    )}
-                  </For>
-                </ul>
+                <div class="bg-card shadow-raised overflow-hidden rounded-xl">
+                  <div class="text-muted-foreground hidden grid-cols-[2.25rem_minmax(0,1fr)_10rem_5rem_1rem] gap-x-4 border-b px-4 py-2 text-[11px] font-medium tracking-wide uppercase sm:grid">
+                    <span class="col-span-2">User</span>
+                    <span>Storage</span>
+                    <span class="text-right">Sites</span>
+                  </div>
+                  <ul class="divide-y">
+                    <For each={overview().users}>
+                      {(user) => (
+                        <UserRow
+                          user={user}
+                          limit={overview().limit}
+                          onChange={reload}
+                        />
+                      )}
+                    </For>
+                  </ul>
+                </div>
               </Show>
               <Show
                 when={overview().total > overview().page_size || page() > 1}
               >
-                <div class="text-muted-foreground flex items-center justify-between gap-4 text-sm">
+                <div class="text-muted-foreground flex items-center justify-between gap-4 text-xs">
                   <span>
                     {overview().users.length > 0
                       ? `${first() + 1}–${last()} of ${overview().total.toLocaleString()}`
                       : ""}
                   </span>
-                  <div class="flex gap-2">
+                  <div class="flex gap-1">
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="icon-sm"
+                      aria-label="Previous page"
                       disabled={page() === 1}
                       onClick={() => show({ q: search().q, page: page() - 1 })}
                     >
-                      Previous
+                      <ChevronLeft />
                     </Button>
                     <Button
                       variant="outline"
-                      size="sm"
+                      size="icon-sm"
+                      aria-label="Next page"
                       disabled={last() >= overview().total}
                       onClick={() => show({ q: search().q, page: page() + 1 })}
                     >
-                      Next
+                      <ChevronRight />
                     </Button>
                   </div>
                 </div>

@@ -3,7 +3,7 @@ import type { Usage } from "@redoost/shared";
 
 import { Progress } from "@/components/ui/progress";
 
-const indicatorColor = (percentage: number) => {
+export const indicatorColor = (percentage: number) => {
   if (percentage >= 95) {
     return "[&_[data-slot=progress-indicator]]:bg-destructive";
   }
