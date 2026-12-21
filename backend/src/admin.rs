@@ -190,7 +190,7 @@ async fn read_stats(State(state): State<AppState>, principal: Principal) -> ApiR
                  (SELECT count(*) FROM users),
                  (SELECT count(*) FROM users WHERE last_seen_at > $2),
                  (SELECT count(*) FROM deployment WHERE state = 'ready'),
-                 (SELECT count(*) FROM deployment WHERE state = 'ready' AND enabled
+                 (SELECT count(*) FROM deployment WHERE state = 'ready' AND enabled AND NOT suspended
                      AND (expires_at IS NULL OR expires_at > $1)),
                  (SELECT coalesce(sum(used), 0)::bigint FROM (",
             used_by_owner!(),
@@ -223,7 +223,7 @@ async fn change_site(
     principal.admin(&state.settings)?;
     let change: SitesChange = parse_body(&body)?;
     let deployment: Deployment =
-        sqlx::query_as("UPDATE deployment SET enabled = $2 WHERE slug = $1 RETURNING *")
+        sqlx::query_as("UPDATE deployment SET suspended = NOT $2 WHERE slug = $1 RETURNING *")
             .bind(&slug)
             .bind(change.enabled)
             .fetch_optional(&state.db)

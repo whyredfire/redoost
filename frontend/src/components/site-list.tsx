@@ -44,7 +44,9 @@ const SiteSummary = (props: { site: Deployment }) => {
         <span class="whitespace-nowrap">
           {formatDate(props.site.created_at)}
         </span>
-        {!props.site.enabled && " · offline"}
+        {props.site.suspended
+          ? " · taken offline by an admin"
+          : !props.site.enabled && " · offline"}
         {props.site.expires_at &&
           (expired(props.site)
             ? " · expired"

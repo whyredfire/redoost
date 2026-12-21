@@ -24,6 +24,7 @@ async fn resolve_site(
     let Some(deployment) = deployment.filter(|deployment| {
         deployment.state == DeploymentState::Ready
             && deployment.enabled
+            && !deployment.suspended
             && deployment
                 .expires_at
                 .is_none_or(|expires_at| expires_at > Utc::now())

@@ -136,30 +136,30 @@ const SiteRow = (props: {
         {formatDate(props.site.created_at)}
       </p>
     </div>
-    <Show when={!props.site.enabled}>
+    <Show when={props.site.suspended}>
       <Badge class="text-danger [--chip-bg:none] [--chip:var(--danger)]">
         Taken offline
       </Badge>
     </Show>
     <ConfirmButton
-      label={props.site.enabled ? "Take offline" : "Bring online"}
-      question={`${props.site.enabled ? "Take" : "Bring"} ${props.site.slug} ${props.site.enabled ? "offline" : "online"}?`}
+      label={props.site.suspended ? "Bring online" : "Take offline"}
+      question={`${props.site.suspended ? "Bring" : "Take"} ${props.site.slug} ${props.site.suspended ? "online" : "offline"}?`}
       warning={
-        props.site.enabled
-          ? "Visitors get an error page until it's brought back online. Its owner can bring it back too."
-          : "Visitors can reach it again."
+        props.site.suspended
+          ? "Its owner can put it online again."
+          : "Visitors get an error page until an admin brings it back. Its owner can't."
       }
-      action={props.site.enabled ? "Take offline" : "Bring online"}
+      action={props.site.suspended ? "Bring online" : "Take offline"}
       onConfirm={async () => {
         await signedInApi().adminChangeSite(
           props.site.slug,
-          !props.site.enabled
+          props.site.suspended
         );
         await props.onChange();
       }}
       variant="ghost"
       size="icon-sm"
-      aria-label={`${props.site.enabled ? "Take" : "Bring"} ${props.site.slug} ${props.site.enabled ? "offline" : "online"}`}
+      aria-label={`${props.site.suspended ? "Bring" : "Take"} ${props.site.slug} ${props.site.suspended ? "online" : "offline"}`}
     >
       <Power />
     </ConfirmButton>

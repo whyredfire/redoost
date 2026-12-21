@@ -438,7 +438,9 @@ describe("managing sites", () => {
       total_size: 900,
       storage_size: 2048,
       version_count: 3,
+      spa: false,
       enabled: true,
+      suspended: false,
       description: "",
       created_at: "2026-10-09T10:00:00Z",
       expires_at: "2000-01-01T00:00:00Z",
@@ -447,6 +449,9 @@ describe("managing sites", () => {
 
     expect(siteLine(site)).toBe(
       "brave-otter-1a2b  1 file  900 B  2026-10-09  3 versions, 2 KiB  expired"
+    );
+    expect(siteLine({ ...site, enabled: false, suspended: true })).toBe(
+      "brave-otter-1a2b  1 file  900 B  2026-10-09  3 versions, 2 KiB  taken offline by an admin  expired"
     );
   });
 

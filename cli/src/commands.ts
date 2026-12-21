@@ -405,7 +405,9 @@ export const siteLine = (site: Deployment & { url: string | null }) => {
     );
   }
 
-  if (site.enabled === false) {
+  if (site.suspended) {
+    parts.push("taken offline by an admin");
+  } else if (site.enabled === false) {
     parts.push("offline");
   }
 

@@ -13,7 +13,10 @@ export interface Deployment {
   total_size: number;
   storage_size: number;
   version_count: number;
+  spa: boolean;
   enabled: boolean;
+  /** Taken offline by an admin */
+  suspended: boolean;
   description: string;
   created_at: string;
   expires_at: string | null;
@@ -162,4 +165,5 @@ export interface DashboardConfig {
 export const expired = (site: Deployment) =>
   site.expires_at !== null && Date.parse(site.expires_at) <= Date.now();
 
-export const online = (site: Deployment) => site.enabled && !expired(site);
+export const online = (site: Deployment) =>
+  site.enabled && !site.suspended && !expired(site);

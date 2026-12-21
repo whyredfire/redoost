@@ -340,6 +340,7 @@ async fn create_deployment(
         version_count: 0,
         spa: manifest.spa(),
         enabled: true,
+        suspended: false,
         description: manifest.description.clone().unwrap_or_default(),
         created_at: now,
         expires_at: manifest.expires_at,

@@ -85,10 +85,15 @@ async fn admins_take_any_site_offline_and_delete_it() {
 
     let offline = app.patch(&site, &admin, json!({"enabled": false})).await;
     assert_eq!(offline.status, 200);
-    assert_eq!(offline.body["enabled"], json!(false));
+    assert_eq!(offline.body["suspended"], json!(true));
+    assert_eq!(app.get(&served, ANONYMOUS).await.status, 403);
+    // Its owner can't put it back
+    let owned = format!("/api/deployments/{slug}");
+    let turned = app.patch(&owned, &other, json!({"enabled": true})).await;
+    assert_eq!(turned.status, 200);
     assert_eq!(app.get(&served, ANONYMOUS).await.status, 403);
     let online = app.patch(&site, &admin, json!({"enabled": true})).await;
-    assert_eq!(online.body["enabled"], json!(true));
+    assert_eq!(online.body["suspended"], json!(false));
     assert_eq!(app.get(&served, ANONYMOUS).await.status, 204);
 
     assert_eq!(app.delete(&site, &admin).await.status, 204);

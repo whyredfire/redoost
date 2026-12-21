@@ -48,7 +48,21 @@ const expiryNote = (site: Deployment) => {
   return `Goes offline on ${formatDate(site.expires_at)} at ${formatTime(site.expires_at)}.`;
 };
 
+const onlineNote = (site: Deployment) => {
+  if (site.suspended) {
+    return "An admin took it offline, so visitors see “Site not found” until they bring it back.";
+  }
+
+  return site.enabled
+    ? "Visitors can reach it. Turning it off takes up to a minute."
+    : "Visitors see “Site not found”. Its files and address are kept.";
+};
+
 const statusLabel = (site: Deployment) => {
+  if (site.suspended) {
+    return "Taken offline by an admin";
+  }
+
   if (!site.enabled) {
     return "Offline";
   }
@@ -341,16 +355,12 @@ const SitePage = () => {
                     <h2 class="font-medium">Online</h2>
                     <Switch
                       checked={shown().enabled}
-                      disabled={switching()}
+                      disabled={switching() || shown().suspended}
                       onCheckedChange={toggle}
                       aria-label="Online"
                     />
                   </div>
-                  <p class="text-muted-foreground">
-                    {shown().enabled
-                      ? "Visitors can reach it. Turning it off takes up to a minute."
-                      : "Visitors see “Site not found”. Its files and address are kept."}
-                  </p>
+                  <p class="text-muted-foreground">{onlineNote(shown())}</p>
                   <Show when={switchError()}>
                     <p role="alert" class="text-destructive">
                       {switchError()}

@@ -90,8 +90,10 @@ pub struct Deployment {
     pub version_count: i32,
     /// Serve index.html for missing pages (no 404.html)
     pub spa: bool,
-    /// Whether visitors can reach the site
+    /// Whether its owner has it online
     pub enabled: bool,
+    /// Taken offline by an admin, whatever its owner sets
+    pub suspended: bool,
     /// Note to tell the site apart
     pub description: String,
     pub created_at: DateTime<Utc>,
