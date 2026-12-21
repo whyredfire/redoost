@@ -476,7 +476,7 @@ export const PublishCard = () => {
               )}
             </Show>
 
-            <div class="mt-auto flex gap-3">
+            <div class="bg-card sticky bottom-0 z-10 mt-auto -mb-3 flex gap-3 py-3">
               <Button
                 type="button"
                 class="flex-1"
