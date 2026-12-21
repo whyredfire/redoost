@@ -27,7 +27,7 @@ import {
   useContext,
 } from "solid-js";
 
-import { api } from "./api";
+import { api, loadLimits } from "./api";
 import { publishToken } from "./auth";
 import { clearSession, loadSession, loadToken, saveSession } from "./session";
 import type { UploadSession } from "./session";
@@ -186,8 +186,7 @@ const useUploadState = () => {
   );
 
   onSettled(() => {
-    api()
-      .readLimits()
+    loadLimits()
       .then((read) => set("limits", read))
       .catch(() => null);
   });

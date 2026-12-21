@@ -1,4 +1,5 @@
 import { createApi } from "@redoost/shared";
+import type { Limits } from "@redoost/shared";
 
 import { loadToken } from "./session";
 
@@ -15,4 +16,23 @@ export const signedInApi = () => {
   }
 
   return api(token);
+};
+
+let limits: Promise<Limits> | null = null;
+
+const readLimits = async () => {
+  try {
+    return await api().readLimits();
+  } catch (error) {
+    // WARNING: forget a failed read, or every later caller gets the same failure
+    limits = null;
+    throw error;
+  }
+};
+
+/** The server's limits, read once and shared, as they only change on a restart. */
+export const loadLimits = () => {
+  limits ??= readLimits();
+
+  return limits;
 };

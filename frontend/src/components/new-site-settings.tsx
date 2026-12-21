@@ -1,4 +1,4 @@
-import { createEffect, createSignal, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { Choice } from "@/components/choice";
 import { ExpirySelect } from "@/components/expiry-select";
@@ -43,39 +43,48 @@ export const NewSiteSettings = (props: NewSiteSettingsProps) => {
     }
   };
 
-  createEffect(
-    () => props.slug,
-    (slug) => {
-      if (slug === null) {
-        void suggest();
-      }
-    }
-  );
-
   return (
     <fieldset class="mt-4 space-y-3" disabled={props.disabled}>
       <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <p class="text-muted-foreground text-sm">Address</p>
-          <Hint label="Offer other addresses">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Offer other addresses"
-              disabled={loading()}
-              onClick={suggest}
-            >
-              <RefreshCw class={loading() ? "animate-spin" : ""} />
-            </Button>
-          </Hint>
+          <Show when={options().length > 0}>
+            <Hint label="Offer other addresses">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Offer other addresses"
+                disabled={loading()}
+                onClick={suggest}
+              >
+                <RefreshCw class={loading() ? "animate-spin" : ""} />
+              </Button>
+            </Hint>
+          </Show>
         </div>
         <Show
           when={options().length > 0}
           fallback={
-            <p class="font-mono text-sm">
-              {props.slug ?? "Picked when you publish"}
-            </p>
+            <Show
+              when={props.slug}
+              fallback={
+                <p class="text-sm">
+                  Picked when you publish, or{" "}
+                  <button
+                    type="button"
+                    class="underline underline-offset-4 disabled:opacity-50"
+                    disabled={loading()}
+                    onClick={suggest}
+                  >
+                    choose one
+                  </button>
+                  .
+                </p>
+              }
+            >
+              {(slug) => <p class="font-mono text-sm">{slug()}</p>}
+            </Show>
           }
         >
           <Choice

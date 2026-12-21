@@ -7,7 +7,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { LoadError } from "@/components/load-error";
 import { SettingsSection } from "@/components/settings-section";
 import { StorageUsage } from "@/components/storage-usage";
-import { api, signedInApi } from "@/lib/api";
+import { api, loadLimits, signedInApi } from "@/lib/api";
 import { loadSignedIn } from "@/lib/session";
 
 const SiteUsage = (props: {
@@ -175,7 +175,7 @@ export const Route = createFileRoute("/settings/storage")({
       const [usage, sites, limits] = await Promise.all([
         api(token).readUsage(),
         api(token).listDeployments(),
-        api().readLimits(),
+        loadLimits(),
       ]);
 
       return { usage, sites, limits };
