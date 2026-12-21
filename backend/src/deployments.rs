@@ -645,8 +645,18 @@ async fn update_deployment(
 
     if let Some(abandoned) =
         abandoned.filter(|abandoned| Some(abandoned) != deployment.folder.as_ref())
+        && state.storage.delete_folder(&abandoned).await.is_err()
     {
-        state.storage.delete_folder(&abandoned).await?;
+        // The update has started, so cleanup deletes it instead of this failing
+        sqlx::query(
+            "INSERT INTO discarded_folder (folder, owner_id, size, delete_after)
+             VALUES ($1, $2, 0, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(&abandoned)
+        .bind(&deployment.owner_id)
+        .bind(now)
+        .execute(&state.db)
+        .await?;
     }
     Ok(Json(DeploymentUploads {
         deployment,
