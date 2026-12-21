@@ -12,7 +12,11 @@ export const formatBytes = (bytes: number) => {
     return `${Number((bytes / 1024 ** 2).toFixed(1))} MiB`;
   }
 
-  return `${Number((bytes / 1024 ** 3).toFixed(1))} GiB`;
+  if (bytes < 1024 ** 4) {
+    return `${Number((bytes / 1024 ** 3).toFixed(1))} GiB`;
+  }
+
+  return `${Number((bytes / 1024 ** 4).toFixed(1))} TiB`;
 };
 
 /** A site's address under the server's sites origin, or null without one. */

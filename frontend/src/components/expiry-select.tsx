@@ -5,7 +5,7 @@ import { Choice } from "@/components/choice";
 import { Input } from "@/components/ui/input";
 
 export const presets = [
-  ["never", "Never", "until it's deleted"],
+  ["never", "Never", "until you take it down"],
   ["1", "In a day", "for a day"],
   ["7", "In a week", "for a week"],
   ["30", "In 30 days", "for 30 days"],

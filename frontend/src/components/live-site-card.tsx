@@ -4,7 +4,6 @@ import { onSettled, Show } from "solid-js";
 
 import { CompressionSaving } from "@/components/compression-saving";
 import { stageSize } from "@/components/folder-drop";
-import { ExternalLink } from "@/components/icons";
 import { SiteAddress } from "@/components/site-address";
 import { SitePreview } from "@/components/site-preview";
 import { buttonVariants, Button } from "@/components/ui/button";
@@ -55,9 +54,9 @@ export const LiveSiteCard = () => {
             <CardContent class="flex flex-1 flex-col gap-6 py-6 lg:px-8 lg:py-8">
               <div ref={rises} class="min-w-0 space-y-3">
                 <h1 class="text-3xl font-semibold tracking-tighter text-balance sm:text-4xl">
-                  {upload.target ? "It's updated." : "It's live."}{" "}
+                  {session().target ? "It's updated." : "It's live."}{" "}
                   <span class="text-muted-foreground">
-                    {upload.target
+                    {session().target
                       ? "Same address, new files."
                       : "Share it with anyone."}
                   </span>
@@ -67,25 +66,11 @@ export const LiveSiteCard = () => {
                     <SiteAddress slug={slug()} />
                   </div>
                   <div class="flex flex-wrap items-center gap-3">
-                    <Show when={url()}>
-                      {(href) => (
-                        <a
-                          href={href()}
-                          target="_blank"
-                          rel="noreferrer"
-                          data-slot="button"
-                          class={buttonVariants()}
-                        >
-                          <ExternalLink />
-                          Open site
-                        </a>
-                      )}
-                    </Show>
                     <Link
                       to="/sites/$slug"
                       params={{ slug: slug() }}
                       data-slot="button"
-                      class={buttonVariants({ variant: "outline" })}
+                      class={buttonVariants()}
                     >
                       Manage site
                     </Link>

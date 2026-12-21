@@ -7,6 +7,7 @@ import { Choice } from "@/components/choice";
 import { CliCommand, InstallCli } from "@/components/cli-command";
 import { EmptyState } from "@/components/empty-state";
 import { Globe, Search } from "@/components/icons";
+import { LoadError } from "@/components/load-error";
 import { PageHeading } from "@/components/page-heading";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { SiteList } from "@/components/site-list";
@@ -185,7 +186,7 @@ const SitesPage = () => {
           )
         }
       >
-        Everything you've published, live until you delete it.
+        Everything you've published, live until you take it down.
       </PageHeading>
       <Show
         when={token()}
@@ -315,9 +316,5 @@ export const Route = createFileRoute("/sites")({
   head: () => ({ meta: [{ title: "Your sites · redoost" }] }),
   loader: loadSites,
   component: SitesPage,
-  errorComponent: () => (
-    <p role="alert" class="text-destructive text-sm">
-      Your sites couldn't be loaded. Try again in a moment.
-    </p>
-  ),
+  errorComponent: () => <LoadError message="Your sites couldn't be loaded." />,
 });

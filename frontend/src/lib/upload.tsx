@@ -305,7 +305,7 @@ const useUploadState = () => {
     const token = loadToken();
 
     if (!token) {
-      throw new Error("Import this site's token to update it.");
+      throw new Error("Sign in to update this site.");
     }
 
     try {
@@ -413,6 +413,7 @@ const useUploadState = () => {
           originalSize: totalSize(),
           description: description() ?? undefined,
           note: note() || undefined,
+          target: update ?? undefined,
         };
         saveSession(active);
         setSession(active);

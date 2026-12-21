@@ -4,6 +4,7 @@ import { Link, createFileRoute, useRouter } from "@tanstack/solid-router";
 import { For, Show } from "solid-js";
 
 import { ConfirmButton } from "@/components/confirm-button";
+import { LoadError } from "@/components/load-error";
 import { SettingsSection } from "@/components/settings-section";
 import { StorageUsage } from "@/components/storage-usage";
 import { api } from "@/lib/api";
@@ -187,9 +188,5 @@ export const Route = createFileRoute("/settings/storage")({
     }),
   head: () => ({ meta: [{ title: "Storage · redoost" }] }),
   component: StorageSettings,
-  errorComponent: () => (
-    <p role="alert" class="text-destructive text-sm">
-      Storage use couldn't be loaded. Try again in a moment.
-    </p>
-  ),
+  errorComponent: () => <LoadError message="Storage use couldn't be loaded." />,
 });

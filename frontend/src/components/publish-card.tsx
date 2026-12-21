@@ -517,7 +517,7 @@ export const PublishCard = () => {
                     fallback={<Rows files={listed()} row={row} />}
                   >
                     <FileSection
-                      title="Changed"
+                      title="Changes"
                       files={changedFiles()}
                       row={row}
                     />

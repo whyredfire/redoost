@@ -81,7 +81,7 @@ const LandingPage = () => {
                   <span class="text-muted-foreground">Get an address.</span>
                 </>
               }
-              hint="Publish a built site, a zip, or a single HTML file. No build step, no config, and it stays online until you delete it."
+              hint="Publish a built site, a zip, or a single HTML file. No build step, no config, and it stays online until you take it down."
               actions={signedOut() ? <SignInButton /> : undefined}
               footer={<AddressPreview class="mt-8 w-full max-w-lg" />}
               dragging={dragging()}

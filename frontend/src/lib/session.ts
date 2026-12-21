@@ -8,6 +8,8 @@ export interface UploadSession {
   originalSize?: number;
   description?: string;
   note?: string;
+  /** The site it updates, if it isn't a new one */
+  target?: string;
 }
 
 const storageKey = "redoost.upload";

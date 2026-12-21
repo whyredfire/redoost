@@ -23,6 +23,7 @@ import {
 } from "@/components/icons";
 import type { LucideIcon } from "@/components/icons";
 import { LiveDot } from "@/components/live-dot";
+import { LoadError } from "@/components/load-error";
 import { SettingsSection } from "@/components/settings-section";
 import { indicatorColor } from "@/components/storage-usage";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,7 @@ const LimitButton = (props: {
       question={`Change ${props.user.email ?? "this user"}'s storage limit?`}
       warning={`In GiB. Leave it empty for this server's limit, ${formatBytes(props.serverLimit)}. Uploads over the limit are refused; what's stored stays.`}
       action="Change limit"
+      tone="default"
       onConfirm={save}
       details={
         <Input
@@ -150,6 +152,7 @@ const SiteRow = (props: {
           : "Visitors get an error page until an admin brings it back. Its owner can't."
       }
       action={props.site.suspended ? "Bring online" : "Take offline"}
+      tone={props.site.suspended ? "default" : "destructive"}
       onConfirm={async () => {
         await signedInApi().adminChangeSite(
           props.site.slug,
@@ -502,8 +505,6 @@ export const Route = createFileRoute("/settings/admin")({
   head: () => ({ meta: [{ title: "Admin · redoost" }] }),
   component: AdminSettings,
   errorComponent: () => (
-    <p role="alert" class="text-destructive text-sm">
-      Users couldn't be loaded. Only admins can see this page.
-    </p>
+    <LoadError message="Users couldn't be loaded. Only admins can see this page." />
   ),
 });

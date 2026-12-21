@@ -19,6 +19,7 @@ import { DangerAction } from "@/components/danger-action";
 import { ExpirySelect } from "@/components/expiry-select";
 import { FolderDrop } from "@/components/folder-drop";
 import { ArrowLeft } from "@/components/icons";
+import { LoadError } from "@/components/load-error";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { SiteAddress } from "@/components/site-address";
 import { SiteDescription } from "@/components/site-description";
@@ -38,7 +39,7 @@ import { usePageDrop, useUpload } from "@/lib/upload";
 
 const expiryNote = (site: Deployment) => {
   if (!site.expires_at) {
-    return "Stays online until you take it offline.";
+    return "Stays online until you take it down.";
   }
 
   if (expired(site)) {
@@ -391,9 +392,5 @@ export const Route = createFileRoute("/sites_/$slug")({
   loader: ({ params }) => loadSite(params.slug),
   head: ({ params }) => ({ meta: [{ title: `${params.slug} · redoost` }] }),
   component: SitePage,
-  errorComponent: () => (
-    <p role="alert" class="text-destructive text-sm">
-      This site couldn't be loaded. Try again in a moment.
-    </p>
-  ),
+  errorComponent: () => <LoadError message="This site couldn't be loaded." />,
 });

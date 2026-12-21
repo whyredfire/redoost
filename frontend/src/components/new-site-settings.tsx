@@ -64,7 +64,7 @@ export const NewSiteSettings = (props: NewSiteSettingsProps) => {
   const offline = () =>
     props.expiresAt
       ? `goes offline on ${formatDate(props.expiresAt)}`
-      : "stays online until you delete it";
+      : "stays online until you take it down";
 
   return (
     <fieldset class="mt-4 space-y-2" disabled={props.disabled}>

@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
+import { LoadError } from "@/components/load-error";
 import { NewTokenDialog } from "@/components/new-token-dialog";
 import { SettingsSection } from "@/components/settings-section";
 import { TokenList } from "@/components/token-list";
@@ -47,9 +48,5 @@ export const Route = createFileRoute("/settings/tokens")({
   loader: () => loadSignedIn((token) => api(token).listTokens()),
   head: () => ({ meta: [{ title: "API tokens · redoost" }] }),
   component: TokenSettings,
-  errorComponent: () => (
-    <p role="alert" class="text-destructive text-sm">
-      Your tokens couldn't be loaded. Try again in a moment.
-    </p>
-  ),
+  errorComponent: () => <LoadError message="Your tokens couldn't be loaded." />,
 });

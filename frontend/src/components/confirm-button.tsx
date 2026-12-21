@@ -24,6 +24,8 @@ type ConfirmButtonProps = {
   warning: string;
   action: string;
   pending?: string;
+  /** The confirming button's look; destructive unless it's undoing something */
+  tone?: "destructive" | "default";
   details?: JSX.Element;
   onConfirm: () => Promise<void>;
   children: JSX.Element;
@@ -39,6 +41,7 @@ export const ConfirmButton = (props: ConfirmButtonProps) => {
     "warning",
     "action",
     "pending",
+    "tone",
     "details",
     "onConfirm",
     "children",
@@ -102,7 +105,7 @@ export const ConfirmButton = (props: ConfirmButtonProps) => {
         <AlertDialogFooter>
           <AlertDialogCancel disabled={working()}>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
+            variant={props.tone ?? "destructive"}
             disabled={working()}
             onClick={confirm}
           >

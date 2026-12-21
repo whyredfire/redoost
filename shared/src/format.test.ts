@@ -8,6 +8,7 @@ test("formatBytes rounds like the dashboard", () => {
   expect(formatBytes(10 * 1024 ** 2)).toBe("10 MiB");
   expect(formatBytes(3.45 * 1024 ** 2)).toBe("3.5 MiB");
   expect(formatBytes(2 * 1024 ** 3)).toBe("2 GiB");
+  expect(formatBytes(20_000 * 1024 ** 3)).toBe("19.5 TiB");
 });
 
 test("siteUrl puts the slug in front of the sites origin", () => {
