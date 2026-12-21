@@ -180,6 +180,19 @@ async fn used_storage(
     .await
 }
 
+/// What trimming frees once a new version is added: the oldest beyond the kept ones.
+async fn trimmed_size(db: &mut PgConnection, settings: &Settings, slug: &str) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "SELECT coalesce(sum(size), 0)::bigint FROM (
+             SELECT size FROM version WHERE slug = $1 ORDER BY created_at DESC OFFSET $2
+         ) AS trimmed",
+    )
+    .bind(slug)
+    .bind(settings.kept_versions as i64 - 1)
+    .fetch_one(db)
+    .await
+}
+
 async fn check_quota(
     db: &mut PgConnection,
     settings: &Settings,
@@ -601,12 +614,13 @@ async fn update_deployment(
     let pending_size = changed.iter().map(|file| file.size).sum();
     let folder = new_folder(&deployment.slug);
     let (upload_url, uploads) = sign_uploads(settings, &folder, &changed);
-    // The kept versions stay stored while the update is in progress
+    // Checked at the size it completes at, as unchanged files are copied into it then
+    let trimmed = trimmed_size(&mut tx, settings, &slug).await?;
     check_quota(
         &mut tx,
         settings,
         &principal.user,
-        deployment.storage_size + pending_size,
+        deployment.storage_size + manifest.total_size() - trimmed,
         Some(&slug),
     )
     .await?;
@@ -737,11 +751,12 @@ async fn complete_deployment(
         Some(replaced) if *replaced != folder => deployment.storage_size + total_size,
         _ => total_size,
     };
+    let trimmed = trimmed_size(&mut tx, settings, &slug).await?;
     check_quota(
         &mut tx,
         settings,
         &principal.user,
-        storage_size(&deployment),
+        storage_size(&deployment) - trimmed,
         Some(&slug),
     )
     .await?;

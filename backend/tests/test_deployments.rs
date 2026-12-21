@@ -1913,16 +1913,28 @@ async fn read_usage() {
 
 #[tokio::test]
 async fn updates_count_at_their_new_size() {
-    let app = TestApp::start_with(|settings| settings.max_account_size = 3).await;
+    let app = TestApp::start_with(|settings| settings.max_account_size = 4).await;
     let token = app.new_token().await;
     let site = published(&app, &token, &["index.html"]).await;
     published(&app, &token, &["index.html"]).await;
 
-    assert_eq!(
-        update(&app, &site, &["index.html", "app.js"]).await.status,
-        200
-    );
-    cancel(&app, &site).await;
+    // Unchanged files are copied into the new version, so they count too
     let response = update(&app, &site, &["index.html", "app.js", "404.html"]).await;
     assert_eq!(response.status, 403);
+    // And an update that starts can finish
+    update_site(&app, &site, &["index.html", "app.js"]).await;
+}
+
+#[tokio::test]
+async fn updates_count_what_trimming_frees() {
+    let app = TestApp::start_with(|settings| {
+        settings.max_account_size = 2;
+        settings.kept_versions = 1;
+    })
+    .await;
+    let token = app.new_token().await;
+    let site = published(&app, &token, &["index.html"]).await;
+
+    let updated = update_site(&app, &site, &["index.html", "app.js"]).await;
+    assert_eq!(updated["storage_size"], 2);
 }
