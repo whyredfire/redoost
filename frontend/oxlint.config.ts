@@ -11,14 +11,4 @@ export default defineConfig({
   extends: [core, solid, tanstack, landmines, antiSlop],
   ignorePatterns: core.ignorePatterns,
   jsPlugins: landmines.jsPlugins,
-  overrides: [
-    {
-      files: ["src/components/detent/components/**"],
-      rules: {
-        "jsx-a11y/click-events-have-key-events": "off",
-        "jsx-a11y/interactive-supports-focus": "off",
-        "jsx-a11y/prefer-tag-over-role": "off",
-      },
-    },
-  ],
 });
