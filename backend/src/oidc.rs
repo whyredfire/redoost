@@ -26,18 +26,39 @@ pub struct UserInfo {
     pub sub: String,
     #[serde(default)]
     pub email: Option<String>,
+    /// Some providers send it as the string "true"
+    #[serde(default, deserialize_with = "flag")]
+    pub email_verified: bool,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
     pub picture: Option<String>,
 }
 
+fn flag<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Flag {
+        Bool(bool),
+        Text(String),
+    }
+    Ok(match Option::<Flag>::deserialize(deserializer)? {
+        Some(Flag::Bool(value)) => value,
+        Some(Flag::Text(text)) => text == "true",
+        None => false,
+    })
+}
+
 impl UserInfo {
-    // Shown as an image, so only addresses a browser fetches over TLS are kept
-    fn keep_secure_picture(mut self) -> UserInfo {
+    // Shown as an image, so only addresses a browser fetches over TLS are kept;
+    // and admins are found by email, so only addresses the provider verified are kept
+    fn keep_trusted(mut self) -> UserInfo {
         self.picture = self
             .picture
             .filter(|picture| picture.starts_with("https://"));
+        if !self.email_verified {
+            self.email = None;
+        }
         self
     }
 }
@@ -111,7 +132,7 @@ pub async fn read_userinfo(
         anyhow::Ok(response.json::<UserInfo>().await?)
     };
     match info.await {
-        Ok(info) => Ok(info.keep_secure_picture()),
+        Ok(info) => Ok(info.keep_trusted()),
         Err(_) => Err(OidcError("Couldn't sign in with the provider")),
     }
 }
@@ -126,13 +147,31 @@ mod tests {
             let info = UserInfo {
                 sub: "subject".into(),
                 email: None,
+                email_verified: false,
                 name: None,
                 picture: Some(url.into()),
             };
-            info.keep_secure_picture().picture
+            info.keep_trusted().picture
         };
         assert!(picture("https://lh3.googleusercontent.com/a/ada").is_some());
         assert!(picture("http://example.com/ada.png").is_none());
         assert!(picture("javascript:alert(1)").is_none());
+    }
+
+    #[test]
+    fn keeps_only_verified_emails() {
+        let email = |verified: serde_json::Value| {
+            let info: UserInfo = serde_json::from_value(serde_json::json!({
+                "sub": "subject",
+                "email": "ada@example.com",
+                "email_verified": verified,
+            }))
+            .unwrap();
+            info.keep_trusted().email
+        };
+        assert!(email(true.into()).is_some());
+        assert!(email("true".into()).is_some());
+        assert!(email(false.into()).is_none());
+        assert!(email(serde_json::Value::Null).is_none());
     }
 }

@@ -589,6 +589,7 @@ async fn sign_in_as(app: &TestApp, provider: &FakeProvider, changes: Value) -> R
     let mut user = json!({
         "sub": "subject-1",
         "email": "ada@example.com",
+        "email_verified": true,
         "name": "Ada Lovelace",
         "picture": "https://lh3.googleusercontent.com/a/ada",
     });
@@ -653,6 +654,22 @@ async fn oidc_sign_in() {
     assert!(Duration::days(29).num_seconds() < expires_in);
     assert!(expires_in <= Duration::days(30).num_seconds());
     assert_eq!(app.get("/api/auth/me", token).await.body, body["user"]);
+}
+
+#[tokio::test]
+async fn only_verified_emails_make_admins() {
+    let provider = FakeProvider::start().await;
+    let app = TestApp::start_with(|settings| {
+        provider.configure(settings);
+        settings.admin_emails = vec!["ada@example.com".into()];
+    })
+    .await;
+
+    let unverified = sign_in_as(&app, &provider, json!({"email_verified": false})).await;
+    assert_eq!(unverified.body["user"]["email"], Value::Null);
+    assert_eq!(unverified.body["user"]["admin"], false);
+    let verified = sign_in_as(&app, &provider, json!({})).await;
+    assert_eq!(verified.body["user"]["admin"], true);
 }
 
 #[tokio::test]

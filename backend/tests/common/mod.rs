@@ -432,6 +432,7 @@ impl FakeProvider {
             user: Arc::new(Mutex::new(json!({
                 "sub": "subject-1",
                 "email": "ada@example.com",
+                "email_verified": true,
                 "name": "Ada Lovelace",
             }))),
             token_status,
