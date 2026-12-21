@@ -20,6 +20,21 @@ pub struct Report {
 
 pub async fn run(state: &AppState) -> Result<Report> {
     let now = now();
+    // First, so storage failing later can't hold them up: CLI sign-ins nobody
+    // finished, tokens past their expiry, and addresses nobody took
+    sqlx::query("DELETE FROM cli_login WHERE expires_at < $1")
+        .bind(now)
+        .execute(&state.db)
+        .await?;
+    sqlx::query("DELETE FROM api_token WHERE expires_at < $1")
+        .bind(now)
+        .execute(&state.db)
+        .await?;
+    sqlx::query("DELETE FROM slug_offer WHERE expires_at < $1")
+        .bind(now)
+        .execute(&state.db)
+        .await?;
+
     let mut tx = state.db.begin().await?;
     // Unfinished uploads past their window, whose policies can no longer be used.
     // Rows go first, skipping any a late completion has locked to publish it, and
@@ -90,36 +105,29 @@ pub async fn run(state: &AppState) -> Result<Report> {
     .await?;
 
     // Folders let go above, by cancelled uploads, and by sites deleted mid-upload.
-    // Rows go once all their files have, so a failed delete leaves them for a later run.
-    let mut tx = state.db.begin().await?;
+    // Rows go once all their files have, so a failed delete leaves them for a later run,
+    // without stopping the others.
     let discarded: Vec<String> = sqlx::query_scalar(
         "SELECT folder FROM discarded_folder WHERE delete_after <= $1 LIMIT 100",
     )
     .bind(now)
-    .fetch_all(&mut *tx)
+    .fetch_all(&state.db)
     .await?;
+    let mut failed = None;
     for folder in &discarded {
-        state.storage.delete_folder(folder).await?;
+        if let Err(error) = state.storage.delete_folder(folder).await {
+            failed = Some(error);
+            continue;
+        }
         sqlx::query("DELETE FROM discarded_folder WHERE folder = $1")
             .bind(folder)
-            .execute(&mut *tx)
+            .execute(&state.db)
             .await?;
     }
+    if let Some(error) = failed {
+        return Err(error);
+    }
 
-    // CLI sign-ins nobody finished, tokens past their expiry, and addresses nobody took
-    sqlx::query("DELETE FROM cli_login WHERE expires_at < $1")
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("DELETE FROM api_token WHERE expires_at < $1")
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("DELETE FROM slug_offer WHERE expires_at < $1")
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
     Ok(Report {
         expired: expired.len(),
         orphaned: orphaned.len(),
