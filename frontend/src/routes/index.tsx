@@ -93,7 +93,10 @@ const LandingPage = () => {
               heading
               prompt={
                 <>
-                  Drop a folder.
+                  <span class="pointer-coarse:hidden">Drop a folder.</span>
+                  <span class="hidden pointer-coarse:inline">
+                    Pick a folder.
+                  </span>
                   <br />
                   <span class="text-muted-foreground">Get an address.</span>
                 </>

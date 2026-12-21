@@ -297,7 +297,7 @@ export const PublishCard = () => {
                 />
                 <SizeInfo update={compared()} />
               </div>
-              <p class="text-muted-foreground mt-3 text-sm">
+              <p class="text-muted-foreground mt-3 text-sm pointer-coarse:hidden">
                 {dragging()
                   ? "Drop to replace these files."
                   : "Drop other files to replace them."}

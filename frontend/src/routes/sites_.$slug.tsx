@@ -276,7 +276,16 @@ const SitePage = () => {
                     }
                   >
                     <FolderDrop
-                      prompt="Drop a new version to update it"
+                      prompt={
+                        <>
+                          <span class="pointer-coarse:hidden">
+                            Drop a new version to update it
+                          </span>
+                          <span class="hidden pointer-coarse:inline">
+                            Choose a new version to update it
+                          </span>
+                        </>
+                      }
                       dragging={dragging()}
                       limits={upload.limits}
                       error={upload.message}
