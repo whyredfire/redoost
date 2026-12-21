@@ -1,6 +1,6 @@
 {
   "name": "redoost",
-  "version": "0.7.9",
+  "version": "0.8.0",
   "description": "Publish static sites to redoost from the command line",
   "keywords": [
     "cli",
