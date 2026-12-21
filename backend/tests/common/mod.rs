@@ -1,8 +1,8 @@
 //! Shared setup for the API's integration tests.
 //!
-//! Like the Python tests before them, these run against a real Postgres database and a
-//! real Garage bucket, and empty both before every test. Tests wait their turn on one
-//! lock, as they share both, so plain `cargo test` works. To run them locally:
+//! These run against a real Postgres database and a real Garage bucket, and empty both
+//! before every test. Tests wait their turn on one lock, as they share both, so plain
+//! `cargo test` works. To run them locally:
 //!
 //! ```sh
 //! docker run -d --name rs-tests-pg -p 55420:5432 -e POSTGRES_USER=redoost \
@@ -61,8 +61,7 @@ pub fn unreachable() -> url::Url {
 // Tests share one database and bucket, so they take turns
 static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Waits for the other tests to finish, then sets the environment up like the
-/// Python tests' conftest did.
+/// Waits for the other tests to finish, then sets the environment up for the next.
 pub async fn serial() -> MutexGuard<'static, ()> {
     let guard = SERIAL.lock().await;
     let Ok(database_url) = std::env::var("REDOOST_TEST_DATABASE_URL") else {
@@ -76,7 +75,7 @@ pub async fn serial() -> MutexGuard<'static, ()> {
     }
     // Real values from the environment take precedence, which points tests at Garage
     for (name, value) in [
-        ("REDOOST_LOG_LEVEL", "INFO"),
+        ("REDOOST_LOG_LEVEL", "info"),
         ("REDOOST_APP_ORIGIN", "http://localhost:5173"),
         ("REDOOST_S3_ENDPOINT", "http://127.0.0.1:3900"),
         ("REDOOST_S3_PUBLIC_ENDPOINT", "http://127.0.0.1:3900"),
@@ -183,8 +182,8 @@ impl TestApp {
         }
     }
 
-    /// Restarts the API with changed settings, keeping its database and bucket, like
-    /// the Python tests patching settings halfway through.
+    /// Restarts the API with changed settings, keeping its database and bucket, for
+    /// tests that change settings halfway through.
     pub async fn reconfigure(&mut self, change: impl FnOnce(&mut Settings)) {
         let mut settings = (*self.state.settings).clone();
         change(&mut settings);
@@ -231,15 +230,15 @@ impl TestApp {
 
     /// Creates a user and returns a dashboard token for it.
     pub async fn new_token(&self) -> String {
-        let id = unique_hex();
+        let id = uuid::Uuid::new_v4();
         sqlx::query(
-            "INSERT INTO users (id, provider, subject, created_at) VALUES ($1, 'google', $1, now())",
+            "INSERT INTO users (id, provider, subject, created_at) VALUES ($1, 'google', $1::text, now())",
         )
-        .bind(&id)
+        .bind(id)
         .execute(&self.db)
         .await
         .unwrap();
-        redoost_api::auth::create_token(self.settings(), &id)
+        redoost_api::auth::create_token(self.settings(), id)
     }
 
     pub async fn cleanup(&self) -> redoost_api::cleanup::Report {
@@ -406,7 +405,7 @@ pub fn time(value: &Value) -> DateTime<Utc> {
 /// The sign-in a fake provider hands out next.
 pub const REDIRECT_URI: &str = "https://redoost.example.com/auth/callback";
 
-/// A minimal OIDC provider that checks the requests it gets, like test_oidc.py's mock.
+/// A minimal OIDC provider that checks the requests it gets.
 #[derive(Clone)]
 pub struct FakeProvider {
     /// Where the API finds the provider's configuration

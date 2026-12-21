@@ -14,13 +14,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
-use sqlx::types::Json as JsonColumn;
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::config::{Provider, Settings};
 use crate::error::{ApiError, ApiResult, parse_body};
 use crate::models::{
-    ApiToken, ApiTokenCreate, CliLoginClaim, Scope, SignIn, TokenSource, User, now, random_hex,
+    ApiToken, ApiTokenCreate, CliLoginClaim, Scope, SignIn, TokenSource, User, now,
 };
 use crate::oidc;
 
@@ -56,16 +56,16 @@ pub fn router(settings: &Settings) -> Router<AppState> {
 
 #[derive(Serialize, Deserialize)]
 struct SessionClaims {
-    sub: String,
+    sub: Uuid,
     iat: i64,
     exp: i64,
 }
 
 /// A dashboard session token for the user.
-pub fn create_token(settings: &Settings, user_id: &str) -> String {
+pub fn create_token(settings: &Settings, user_id: Uuid) -> String {
     let now = Utc::now();
     let claims = SessionClaims {
-        sub: user_id.to_owned(),
+        sub: user_id,
         iat: now.timestamp(),
         exp: (now + TOKEN_LIFETIME).timestamp(),
     };
@@ -79,7 +79,8 @@ fn sign(settings: &Settings, claims: &impl Serialize) -> String {
         .expect("HS256 signs any claims")
 }
 
-/// Claims signed with the API's secret, checked as PyJWT did: no leeway on expiry.
+/// Claims signed with the API's secret. No leeway: a token stops working the second
+/// it expires.
 fn verify<T: serde::de::DeserializeOwned>(
     settings: &Settings,
     token: &str,
@@ -152,10 +153,12 @@ impl FromRequestParts<AppState> for Principal {
             .unwrap_or("");
         let (scheme, credentials) = header.split_once(' ').unwrap_or((header, ""));
         if scheme.is_empty() || credentials.is_empty() {
-            return Err(ApiError::Unauthorized("Not authenticated"));
+            return Err(ApiError::Unauthorized("Sign in, or send a token"));
         }
         if !scheme.eq_ignore_ascii_case("bearer") {
-            return Err(ApiError::Unauthorized("Invalid authentication credentials"));
+            return Err(ApiError::Unauthorized(
+                "Send the token as Authorization: Bearer <token>",
+            ));
         }
         if credentials.starts_with(API_TOKEN_PREFIX) {
             return api_token_principal(state, credentials).await;
@@ -164,7 +167,7 @@ impl FromRequestParts<AppState> for Principal {
         validation.set_required_spec_claims(&["exp", "sub"]);
         let claims: SessionClaims =
             verify(&state.settings, credentials, &mut validation).ok_or_else(invalid_token)?;
-        let user = find_active_user(&mut *state.db.acquire().await?, &claims.sub)
+        let user = find_active_user(&mut *state.db.acquire().await?, claims.sub)
             .await?
             .ok_or_else(invalid_token)?;
         Ok(Principal { user, token: None })
@@ -187,7 +190,7 @@ async fn api_token_principal(state: &AppState, token: &str) -> ApiResult<Princip
     let Some(mut api_token) = api_token else {
         return Err(invalid_token());
     };
-    let user = find_active_user(&mut db, &api_token.user_id)
+    let user = find_active_user(&mut db, api_token.user_id)
         .await?
         .ok_or_else(invalid_token)?;
     if api_token
@@ -208,7 +211,7 @@ async fn api_token_principal(state: &AppState, token: &str) -> ApiResult<Princip
 }
 
 /// Finds the user a request comes from, recording that they were active.
-async fn find_active_user(db: &mut PgConnection, id: &str) -> sqlx::Result<Option<User>> {
+async fn find_active_user(db: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<User>> {
     let user = find_user(db, id).await?;
     let now = now();
     if let Some(user) = &user
@@ -217,7 +220,7 @@ async fn find_active_user(db: &mut PgConnection, id: &str) -> sqlx::Result<Optio
             .is_none_or(|last_seen_at| now - last_seen_at > RECORD_USE_EVERY)
     {
         sqlx::query("UPDATE users SET last_seen_at = $2 WHERE id = $1")
-            .bind(&user.id)
+            .bind(user.id)
             .bind(now)
             .execute(db)
             .await?;
@@ -225,7 +228,7 @@ async fn find_active_user(db: &mut PgConnection, id: &str) -> sqlx::Result<Optio
     Ok(user)
 }
 
-async fn find_user(db: &mut PgConnection, id: &str) -> sqlx::Result<Option<User>> {
+async fn find_user(db: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<User>> {
     sqlx::query_as("SELECT * FROM users WHERE id = $1")
         .bind(id)
         .fetch_optional(db)
@@ -261,12 +264,12 @@ async fn read_user(State(state): State<AppState>, principal: Principal) -> Json<
 
 async fn delete_user(State(state): State<AppState>, principal: Principal) -> ApiResult<StatusCode> {
     let user = principal.signed_in()?;
-    delete_account(&state, &user.id).await?;
+    delete_account(&state, user.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Deletes the user with all their sites.
-pub async fn delete_account(state: &AppState, user_id: &str) -> ApiResult<()> {
+pub async fn delete_account(state: &AppState, user_id: Uuid) -> ApiResult<()> {
     let slugs: Vec<String> = sqlx::query_scalar("SELECT slug FROM deployment WHERE owner_id = $1")
         .bind(user_id)
         .fetch_all(&state.db)
@@ -297,14 +300,14 @@ async fn new_api_token(
     scopes: Vec<Scope>,
     expires_at: Option<DateTime<Utc>>,
 ) -> sqlx::Result<(ApiToken, String)> {
-    let secret = format!("{API_TOKEN_PREFIX}{}", token_urlsafe(32));
+    let secret = format!("{API_TOKEN_PREFIX}{}", random_token(32));
     let api_token = ApiToken {
-        id: token_urlsafe(12),
+        id: random_token(12),
         name: name.to_owned(),
         secret_hash: hash_secret(&secret),
-        user_id: user.id.clone(),
+        user_id: user.id,
         source,
-        scopes: JsonColumn(scopes),
+        scopes,
         created_at: now(),
         last_used_at: None,
         expires_at,
@@ -316,7 +319,7 @@ async fn new_api_token(
     .bind(&api_token.id)
     .bind(&api_token.name)
     .bind(&api_token.secret_hash)
-    .bind(&api_token.user_id)
+    .bind(api_token.user_id)
     .bind(api_token.source)
     .bind(&api_token.scopes)
     .bind(api_token.created_at)
@@ -327,8 +330,8 @@ async fn new_api_token(
     Ok((api_token, secret))
 }
 
-/// Random bytes as URL-safe base64, like Python's secrets.token_urlsafe.
-fn token_urlsafe(bytes: usize) -> String {
+/// Random bytes as unpadded URL-safe base64.
+fn random_token(bytes: usize) -> String {
     let mut buffer = vec![0; bytes];
     rand::fill(&mut buffer[..]);
     URL_SAFE_NO_PAD.encode(buffer)
@@ -373,7 +376,7 @@ async fn list_api_tokens(
     let user = principal.signed_in()?;
     let api_tokens =
         sqlx::query_as("SELECT * FROM api_token WHERE user_id = $1 ORDER BY created_at DESC")
-            .bind(&user.id)
+            .bind(user.id)
             .fetch_all(&state.db)
             .await?;
     Ok(Json(api_tokens))
@@ -401,7 +404,7 @@ async fn revoke_api_token(
     let user = principal.signed_in()?;
     let deleted = sqlx::query("DELETE FROM api_token WHERE id = $1 AND user_id = $2")
         .bind(token_id)
-        .bind(&user.id)
+        .bind(user.id)
         .execute(&state.db)
         .await?;
     if deleted.rows_affected() == 0 {
@@ -428,7 +431,7 @@ struct CliLoginClaims {
 // link's ID is signed rather than stored, so starting sign-ins, which anyone can,
 // writes nothing until a signed-in user approves one.
 async fn start_cli_login(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
-    let secret = token_urlsafe(32);
+    let secret = random_token(32);
     // Whole seconds, as the ID carries it
     let expires_at = Utc::now() + CLI_LOGIN_LIFETIME;
     let claims = CliLoginClaims {
@@ -469,7 +472,7 @@ async fn approve_cli_login(
     )
     .bind(&login_id)
     .bind(secret_hash)
-    .bind(&user.id)
+    .bind(user.id)
     .bind(expires_at)
     .execute(&state.db)
     .await?;
@@ -511,7 +514,7 @@ async fn claim_cli_login(
     let mut tx = state.db.begin().await?;
     // Its secret is cleared as it's claimed, so it gives out one token at most; the
     // row stays until it expires, so the link can't be approved again
-    let user_id: Option<Option<String>> = sqlx::query_scalar(
+    let user_id: Option<Option<Uuid>> = sqlx::query_scalar(
         "UPDATE cli_login SET secret_hash = '' WHERE id = $1 AND secret_hash = $2 AND expires_at > $3
          RETURNING user_id",
     )
@@ -521,7 +524,7 @@ async fn claim_cli_login(
     .fetch_optional(&mut *tx)
     .await?;
     let user = match user_id.flatten() {
-        Some(user_id) => find_user(&mut tx, &user_id).await?,
+        Some(user_id) => find_user(&mut tx, user_id).await?,
         None => None,
     };
     let Some(user) = user else {
@@ -578,7 +581,7 @@ pub async fn sign_in_user(
              last_seen_at = excluded.last_seen_at
          RETURNING *",
     )
-    .bind(random_hex(16))
+    .bind(Uuid::new_v4())
     .bind(provider)
     .bind(subject)
     .bind(email)
@@ -591,7 +594,7 @@ pub async fn sign_in_user(
 
 fn session(settings: &Settings, user: User) -> Json<Token> {
     Json(Token {
-        token: create_token(settings, &user.id),
+        token: create_token(settings, user.id),
         user: Me {
             admin: is_admin(settings, &user),
             user,

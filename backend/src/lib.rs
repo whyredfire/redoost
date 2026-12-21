@@ -65,9 +65,12 @@ pub fn app(state: AppState) -> Router {
         .merge(sites::router())
         .route("/health", get(health))
         .route("/api/version", get(read_version))
-        .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "Not Found") })
+        .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "No such route") })
         .method_not_allowed_fallback(|| async {
-            ApiError::new(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed")
+            ApiError::new(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "This route takes another method",
+            )
         })
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn(limit_body_size))
@@ -120,8 +123,7 @@ async fn health(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
     )
 }
 
-// The dashboard's origin only forwards /api, which is where the CLI looks. The CLI now
-// updates through npm; cli_sha256 stays null so older Python CLIs refuse to self-update.
+// The dashboard's origin only forwards /api, which is where the CLI looks
 async fn read_version(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({"version": state.settings.version, "cli_sha256": null}))
+    Json(json!({"version": state.settings.version}))
 }

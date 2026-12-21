@@ -333,8 +333,7 @@ async fn files_get_their_content_types() {
         ("index.html", "text/html"),
         ("assets/app.js", "text/javascript"),
         ("fonts/inter.woff2", "font/woff2"),
-        // Compressed files would otherwise get the type of their contents
-        ("archive.tar.gz", "application/octet-stream"),
+        ("archive.tar.gz", "application/gzip"),
         ("LICENSE", "application/octet-stream"),
     ];
     let paths: Vec<_> = expected.iter().map(|(path, _)| *path).collect();
@@ -522,18 +521,40 @@ async fn rejects_invalid_paths() {
 async fn rejects_invalid_manifests() {
     let app = TestApp::start().await;
     let token = app.new_token().await;
-    for body in [
-        json!({"files": []}),
-        manifest(&["index.html", "index.html"]),
-        manifest(&["docs/index.html"]),
-        json!({"files": [{"path": "index.html", "size": -1, "sha256": sha256()}]}),
+    for (body, error) in [
+        (json!({"files": []}), "files: must list at least one file"),
+        (
+            manifest(&["index.html", "index.html"]),
+            "files: lists a path more than once",
+        ),
+        (
+            manifest(&["docs/index.html"]),
+            "files: must include a root index.html",
+        ),
+        (
+            json!({"files": [{"path": "index.html", "size": -1, "sha256": sha256()}]}),
+            "files[0].size: can't be negative",
+        ),
     ] {
-        assert_eq!(
-            app.post(URL, &token, body.clone()).await.status,
-            422,
-            "{body}"
-        );
+        let response = app.post(URL, &token, body.clone()).await;
+        assert_eq!(response.status, 422, "{body}");
+        assert_eq!(response.body, json!({ "error": error }));
     }
+
+    // JSON that doesn't fit is 422 too, and what isn't JSON at all is 400
+    let wrong_type = app.post(URL, &token, json!({"files": "index.html"})).await;
+    assert_eq!(wrong_type.status, 422);
+    let not_json = app
+        .http
+        .post(format!("{}{URL}", app.url))
+        .bearer_auth(&token)
+        .body("{")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(not_json.status(), 400);
+    let error: Value = not_json.json().await.unwrap();
+    assert!(error["error"].is_string(), "{error}");
 }
 
 #[tokio::test]
@@ -638,8 +659,8 @@ async fn complete_rejects_missing_files() {
     for site in [missing, different] {
         let response = complete(&app, &site, &["index.html", "app.js"]).await;
         assert_eq!(response.status, 409);
-        let detail = response.body["detail"].as_str().unwrap();
-        assert!(detail.ends_with("of 2 files uploaded"), "{detail}");
+        let error = response.body["error"].as_str().unwrap();
+        assert!(error.ends_with("of 2 files uploaded"), "{error}");
     }
 }
 
@@ -677,9 +698,10 @@ async fn complete_only_publishes_the_signed_files() {
 }
 
 #[tokio::test]
-async fn rejects_paths_named_like_version_folders() {
+async fn takes_paths_named_like_version_folders() {
     let app = TestApp::start().await;
     let token = app.new_token().await;
+    // Each version has a folder of its own, so these can't be mistaken for one
     let response = app
         .post(
             URL,
@@ -687,7 +709,7 @@ async fn rejects_paths_named_like_version_folders() {
             manifest(&["index.html", "v-0123456789ab/blob"]),
         )
         .await;
-    assert_eq!(response.status, 422);
+    assert_eq!(response.status, 201);
 }
 
 #[tokio::test]
@@ -706,8 +728,8 @@ async fn complete_checks_storage_again() {
     let response = complete(&app, &site, &["index.html"]).await;
     assert_eq!(response.status, 403);
     assert_eq!(
-        response.body["detail"],
-        "Your sites can use up to 1B in total"
+        response.body["error"],
+        "Your sites can use up to 1 B in total"
     );
 }
 
@@ -765,21 +787,78 @@ async fn read_files() {
 }
 
 #[tokio::test]
-async fn versions_without_recorded_files_are_uploaded_again() {
+async fn root_sites_move_into_a_version_folder() {
     let app = TestApp::start().await;
     let token = app.new_token().await;
     let site = published(&app, &token, &["index.html"]).await;
+    let root = format!("{}/", site.slug());
+    // As sites were before versions: files at the root, which the site serves, and a
+    // version folder inside it that isn't part of what's served
+    app.put_object(&format!("{root}index.html"), CONTENT).await;
+    app.put_object(&format!("{root}404.html"), CONTENT).await;
+    sqlx::query("DELETE FROM version WHERE slug = $1")
+        .bind(site.slug())
+        .execute(&app.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE deployment SET folder = NULL, version_count = 0 WHERE slug = $1")
+        .bind(site.slug())
+        .execute(&app.db)
+        .await
+        .unwrap();
 
-    sqlx::query("DELETE FROM version WHERE folder = $1")
+    redoost_api::deployments::move_root_sites(&app.state)
+        .await
+        .unwrap();
+    // Again, with nothing left to move
+    redoost_api::deployments::move_root_sites(&app.state)
+        .await
+        .unwrap();
+
+    let moved = app.get(&site.url(), &token).await.body;
+    assert_eq!(moved["version_count"], 1);
+    assert_eq!(moved["storage_size"], 2);
+    let served = resolve(&app, site.slug())
+        .await
+        .header("x-site-root")
+        .to_owned();
+    let folder = format!("{}/", served.trim_start_matches('/'));
+    assert!(is_version_folder(&folder, site.slug()), "{folder}");
+    assert_eq!(
+        app.keys(&folder).await,
+        [format!("{folder}404.html"), format!("{folder}index.html")]
+    );
+    assert!(app.head(&format!("{root}index.html")).await.is_none());
+    let files = app.get(&format!("{}/files", site.url()), &token).await.body;
+    let paths: Vec<_> = files
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| &file["path"])
+        .collect();
+    assert_eq!(paths, [&json!("404.html"), &json!("index.html")]);
+}
+
+#[tokio::test]
+async fn versions_get_their_files_recorded() {
+    let app = TestApp::start().await;
+    let token = app.new_token().await;
+    let site = published(&app, &token, &["index.html"]).await;
+    sqlx::query("UPDATE version SET files = '{}' WHERE folder = $1")
         .bind(site.folder())
         .execute(&app.db)
         .await
         .unwrap();
-    let response = app.get(&format!("{}/files", site.url()), &token).await;
-    assert_eq!(response.body, json!([]));
+
+    redoost_api::deployments::move_root_sites(&app.state)
+        .await
+        .unwrap();
+
+    let files = app.get(&format!("{}/files", site.url()), &token).await.body;
+    assert_eq!(files[0]["path"], "index.html");
+    // So an update only uploads what changed
     let updated = update(&app, &site, &["index.html"]).await.body;
-    assert_eq!(updated["uploads"][0]["path"], "index.html");
-    assert_eq!(updated["uploads"].as_array().unwrap().len(), 1);
+    assert_eq!(updated["uploads"], json!([]));
 }
 
 #[tokio::test]
@@ -890,7 +969,7 @@ async fn one_upload_at_a_time() {
     let response = update(&app, &site, &["index.html"]).await;
     assert_eq!(response.status, 409);
     assert_eq!(
-        response.body["detail"],
+        response.body["error"],
         "Another upload to this site is in progress"
     );
 
@@ -915,7 +994,7 @@ async fn update_requires_a_published_site() {
 
     let response = update(&app, &site, &["index.html"]).await;
     assert_eq!(response.status, 409);
-    assert_eq!(response.body["detail"], "Site isn't published yet");
+    assert_eq!(response.body["error"], "Site isn't published yet");
 }
 
 #[tokio::test]
@@ -1875,8 +1954,8 @@ async fn users_have_a_storage_limit() {
         .await;
     assert_eq!(response.status, 403);
     assert_eq!(
-        response.body["detail"],
-        "Your sites can use up to 3B in total"
+        response.body["error"],
+        "Your sites can use up to 3 B in total"
     );
     assert!(create(&app, &token, &["index.html"]).await.body["slug"].is_string());
 }

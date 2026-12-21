@@ -29,5 +29,5 @@ async fn version_without_signing_in() {
     let app = TestApp::start().await;
     let response = app.get("/api/version", ANONYMOUS).await;
 
-    assert_eq!(response.body, json!({"version": "dev", "cli_sha256": null}));
+    assert_eq!(response.body, json!({"version": "dev"}));
 }

@@ -22,7 +22,7 @@ use serde_json::{Map, Value, json};
 use sha2::Sha256;
 
 use crate::config::Settings;
-use crate::models::{ManifestFile, StoredObject, random_hex, starts_with_version_folder};
+use crate::models::{ManifestFile, StoredObject, random_hex};
 
 // Requests a client sends at once; the rest wait their turn rather than for a
 // connection, which would count against the timeouts
@@ -40,18 +40,13 @@ pub fn limited<T, F: Future<Output = Result<T>>>(
 
 pub fn content_type(path: &str) -> String {
     let lower = path.to_lowercase();
-    // Compressed files would otherwise get the MIME type of their contents. Like
-    // Python's mimetypes, encodings match case and compressed archives don't.
-    let encodings = [".gz", ".Z", ".bz2", ".xz", ".br"];
-    let archives = [".tgz", ".taz", ".tz", ".tbz2", ".txz", ".svgz"];
-    if encodings.iter().any(|suffix| path.ends_with(suffix))
-        || archives.iter().any(|suffix| lower.ends_with(suffix))
-    {
-        return "application/octet-stream".into();
-    }
-    // Browsers and Python name JavaScript text/javascript, unlike mime_guess
+    // RFC 9239 names JavaScript text/javascript; mime_guess still says application/javascript
     if lower.ends_with(".js") || lower.ends_with(".mjs") {
         return "text/javascript".into();
+    }
+    // Served without Content-Encoding, so it isn't an SVG a browser can show
+    if lower.ends_with(".svgz") {
+        return "application/octet-stream".into();
     }
     mime_guess::from_path(path)
         .first_raw()
@@ -112,7 +107,7 @@ impl Storage {
         Ok(())
     }
 
-    async fn list_keys(&self, prefix: &str) -> Result<Vec<String>> {
+    pub async fn list_keys(&self, prefix: &str) -> Result<Vec<String>> {
         let mut keys = Vec::new();
         let mut pages = self
             .client
@@ -130,18 +125,6 @@ impl Storage {
             );
         }
         Ok(keys)
-    }
-
-    pub async fn list_files(&self, folder: &str) -> Result<Vec<String>> {
-        let keys = self.list_keys(folder).await?;
-        // Only a site's root, like brave-otter-1a2b/, has version folders inside it
-        if folder.matches('/').count() > 1 {
-            return Ok(keys);
-        }
-        Ok(keys
-            .into_iter()
-            .filter(|key| !starts_with_version_folder(&key[folder.len()..]))
-            .collect())
     }
 
     async fn delete_keys(&self, keys: &[String]) -> Result<()> {
@@ -196,9 +179,18 @@ impl Storage {
     }
 
     /// A folder's files, by path inside it. Listings leave out checksums, so every
-    /// object is read on its own.
+    /// file is read with HeadObject.
     pub async fn read_objects(&self, folder: &str) -> Result<BTreeMap<String, StoredObject>> {
-        let keys = self.list_files(folder).await?;
+        let keys = self.list_keys(folder).await?;
+        self.read_files(folder, &keys).await
+    }
+
+    /// These keys' files, by path inside the folder they're in.
+    pub async fn read_files(
+        &self,
+        folder: &str,
+        keys: &[String],
+    ) -> Result<BTreeMap<String, StoredObject>> {
         let heads = limited(keys.iter().map(|key| self.read_head(key)), CONCURRENCY).await?;
         Ok(keys
             .iter()
@@ -233,7 +225,7 @@ impl Storage {
     }
 
     pub async fn delete_folder(&self, folder: &str) -> Result<()> {
-        self.delete_keys(&self.list_files(folder).await?).await
+        self.delete_keys(&self.list_keys(folder).await?).await
     }
 
     pub async fn delete_paths(&self, folder: &str, paths: &[String]) -> Result<()> {
@@ -400,7 +392,9 @@ mod tests {
         assert_eq!(content_type("index.html"), "text/html");
         assert_eq!(content_type("assets/app.js"), "text/javascript");
         assert_eq!(content_type("fonts/inter.woff2"), "font/woff2");
-        assert_eq!(content_type("archive.tar.gz"), "application/octet-stream");
+        assert_eq!(content_type("archive.tar.gz"), "application/gzip");
+        assert_eq!(content_type("logo.svgz"), "application/octet-stream");
+        assert_eq!(content_type("logo.svg"), "image/svg+xml");
         assert_eq!(content_type("LICENSE"), "application/octet-stream");
     }
 

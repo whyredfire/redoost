@@ -4,9 +4,6 @@ use common::{empty_database, serial};
 use redoost_api::config::Settings;
 use sqlx::PgPool;
 
-// The newest Alembic revision of the Python release
-const ALEMBIC_HEAD: &str = "3caf283cca3f";
-
 async fn tables(db: &PgPool) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
@@ -14,18 +11,6 @@ async fn tables(db: &PgPool) -> Vec<String> {
     .fetch_all(db)
     .await
     .unwrap()
-}
-
-async fn mark_as_alembic(db: &PgPool, revision: &str) {
-    sqlx::raw_sql("CREATE TABLE alembic_version (version_num varchar(32) PRIMARY KEY)")
-        .execute(db)
-        .await
-        .unwrap();
-    sqlx::query("INSERT INTO alembic_version VALUES ($1)")
-        .bind(revision)
-        .execute(db)
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -56,35 +41,35 @@ async fn migrations_create_the_schema_once() {
 }
 
 #[tokio::test]
-async fn databases_from_the_python_release_are_adopted() {
+async fn native_schema_keeps_existing_rows() {
     let _serial = serial().await;
     let db = empty_database(&Settings::from_env().unwrap()).await;
-    // Stands in for the schema Alembic left, which the baseline matches
-    redoost_api::migrate(&db).await.unwrap();
-    sqlx::raw_sql("DROP TABLE _sqlx_migrations")
-        .execute(&db)
-        .await
-        .unwrap();
-    mark_as_alembic(&db, ALEMBIC_HEAD).await;
+    sqlx::migrate!().run_to(4, &db).await.unwrap();
+    // Rows as they were written before: hex user IDs and scopes as a JSON list
+    sqlx::raw_sql(
+        "INSERT INTO users (id, provider, subject, created_at)
+             VALUES ('0123456789abcdef0123456789abcdef', 'google', 'subject', now());
+         INSERT INTO api_token (id, name, secret_hash, user_id, source, scopes, created_at)
+             VALUES ('token', 'CI', 'hash', '0123456789abcdef0123456789abcdef', 'manual',
+                     '[\"read\", \"publish\"]', now());
+         INSERT INTO deployment (slug, state, file_count, total_size, spa, created_at,
+                                 locked_until, owner_id, storage_size, version_count)
+             VALUES ('brave-otter-1a2b', 'ready', 1, 1, true, now(), now(),
+                     '0123456789abcdef0123456789abcdef', 1, 1);",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
 
     redoost_api::migrate(&db).await.unwrap();
 
-    let tables = tables(&db).await;
-    assert!(
-        !tables.iter().any(|name| name == "alembic_version"),
-        "{tables:?}"
-    );
-    assert!(
-        tables.iter().any(|name| name == "_sqlx_migrations"),
-        "{tables:?}"
-    );
-}
-
-#[tokio::test]
-async fn databases_behind_the_python_release_are_refused() {
-    let _serial = serial().await;
-    let db = empty_database(&Settings::from_env().unwrap()).await;
-    mark_as_alembic(&db, "5fe42e2d28ca").await;
-
-    assert!(redoost_api::migrate(&db).await.is_err());
+    let (owner, scopes): (String, Vec<String>) = sqlx::query_as(
+        "SELECT deployment.owner_id::text, api_token.scopes::text[]
+         FROM deployment JOIN api_token ON api_token.user_id = deployment.owner_id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(owner, "01234567-89ab-cdef-0123-456789abcdef");
+    assert_eq!(scopes, ["read", "publish"]);
 }

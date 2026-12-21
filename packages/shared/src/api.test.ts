@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { ApiError, createApi, detailMessage } from "./api";
+import { ApiError, createApi, errorBodyMessage } from "./api";
 
 interface Seen {
   path: string;
@@ -39,16 +39,13 @@ beforeEach(() => {
   reply = () => Response.json([]);
 });
 
-describe("detailMessage", () => {
-  test("reads string and list details", () => {
-    const list = { detail: [{ msg: "Bad slug" }, { msg: "Too long" }] };
-
-    expect(detailMessage({ detail: "Site not found." }, 404)).toBe(
-      "Site not found."
+describe("errorBodyMessage", () => {
+  test("reads the error, or says the request failed", () => {
+    expect(errorBodyMessage({ error: "Site not found" }, 404)).toBe(
+      "Site not found"
     );
-    expect(detailMessage(list, 422)).toBe("Bad slug; Too long");
-    expect(detailMessage(null, 502)).toBe("Request failed (502).");
-    expect(detailMessage({}, 500)).toBe("Request failed (500).");
+    expect(errorBodyMessage(null, 502)).toBe("Request failed (502).");
+    expect(errorBodyMessage({}, 500)).toBe("Request failed (500).");
   });
 });
 
@@ -80,7 +77,7 @@ describe("createApi", () => {
 
   test("throws ApiError with the server's message", async () => {
     reply = () =>
-      Response.json({ detail: "That address is taken." }, { status: 409 });
+      Response.json({ error: "That address is taken." }, { status: 409 });
     const reading = createApi({ server: origin }).readDeployment("a");
 
     await expect(reading).rejects.toBeInstanceOf(ApiError);
@@ -133,7 +130,7 @@ describe("createApi", () => {
     reply = () => Response.json(signedIn);
     expect(await api.claimCliLogin("id", claim)).toMatchObject(signedIn);
 
-    reply = () => Response.json({ detail: "Expired." }, { status: 404 });
+    reply = () => Response.json({ error: "Expired." }, { status: 404 });
     await expect(api.claimCliLogin("id", claim)).rejects.toMatchObject({
       status: 404,
     });

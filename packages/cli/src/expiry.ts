@@ -1,5 +1,5 @@
 export const expiryHelp =
-  "expected a date like 2026-12-31 or a time like 2026-12-31T18:00";
+  "expected a date like 2026-12-31, a time like 2026-12-31T18:00, or never";
 
 const pad = (value: number, width = 2) => String(value).padStart(width, "0");
 

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use anyhow::Context;
 use axum::body::Bytes;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use sqlx::types::Json as JsonColumn;
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::Principal;
@@ -19,6 +21,7 @@ use crate::error::{ApiError, ApiResult, parse_body};
 use crate::models::{
     Deployment, DeploymentChange, DeploymentState, Manifest, ManifestFile, Scope, SitesChange,
     StoredObject, User, Version, VersionChange, VersionInfo, is_slug, new_slug, now,
+    starts_with_version_folder,
 };
 use crate::storage::{UploadPolicy, new_folder, sign_uploads};
 
@@ -117,7 +120,7 @@ async fn insert_deployment(db: &mut PgConnection, deployment: &Deployment) -> sq
     .bind(deployment.created_at)
     .bind(deployment.expires_at)
     .bind(deployment.locked_until)
-    .bind(&deployment.owner_id)
+    .bind(deployment.owner_id)
     .bind(&deployment.folder)
     .bind(&deployment.pending_folder)
     .bind(deployment.pending_size)
@@ -173,7 +176,7 @@ async fn used_storage(
              SELECT coalesce(sum(size), 0) FROM discarded_folder WHERE owner_id = $1 AND delete_after > $2
          ))::bigint",
     )
-    .bind(&user.id)
+    .bind(user.id)
     .bind(now())
     .bind(replacing)
     .fetch_one(db)
@@ -204,7 +207,7 @@ async fn check_quota(
     // uploads could all see the same usage and all go ahead. It locks the user's row,
     // so callers commit soon after, and do their slower S3 work beforehand.
     sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE")
-        .bind(&user.id)
+        .bind(user.id)
         .execute(&mut *db)
         .await?;
     let used = used_storage(db, user, replacing).await?;
@@ -243,16 +246,13 @@ async fn discard_upload(db: &mut PgConnection, deployment: &Deployment) -> sqlx:
     let Some(folder) = &deployment.pending_folder else {
         return Ok(());
     };
-    if Some(folder) == deployment.folder.as_ref() {
-        return Ok(());
-    }
     let size = match deployment.state {
         DeploymentState::Ready => deployment.pending_size,
         DeploymentState::Uploading => deployment.total_size,
     };
     sqlx::query("INSERT INTO discarded_folder (folder, owner_id, size, delete_after) VALUES ($1, $2, $3, $4)")
         .bind(folder)
-        .bind(&deployment.owner_id)
+        .bind(deployment.owner_id)
         .bind(size)
         .bind(deployment.locked_until.max(now()))
         .execute(db)
@@ -281,8 +281,8 @@ async fn create_deployment(
     let mut manifest: Manifest = parse_body(&body)?;
     if manifest.slug.as_deref().is_some_and(|slug| !is_slug(slug)) {
         return Err(ApiError::invalid(
-            json!(["body", "slug"]),
-            "String should match pattern '^[a-z]+(-[a-z]+)+-[0-9a-f]{4}$'",
+            "slug",
+            "must be an address like brave-otter-1a2b",
         ));
     }
     manifest.validate(settings)?;
@@ -290,7 +290,7 @@ async fn create_deployment(
     let mut tx = state.db.begin().await?;
     let now = now();
     if let Some(slug) = &manifest.slug {
-        let offered_to: Option<(String, DateTime<Utc>)> =
+        let offered_to: Option<(Uuid, DateTime<Utc>)> =
             sqlx::query_as("DELETE FROM slug_offer WHERE slug = $1 RETURNING user_id, expires_at")
                 .bind(slug)
                 .fetch_optional(&mut *tx)
@@ -320,7 +320,7 @@ async fn create_deployment(
         created_at: now,
         expires_at: manifest.expires_at.flatten(),
         locked_until: now + settings.upload_window,
-        owner_id: user.id.clone(),
+        owner_id: user.id,
         folder: None,
         pending_size: 0,
     };
@@ -350,7 +350,7 @@ async fn list_deployments(
     let deployments = sqlx::query_as(
         "SELECT * FROM deployment WHERE owner_id = $1 AND state = 'ready' ORDER BY created_at DESC",
     )
-    .bind(&principal.user.id)
+    .bind(principal.user.id)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(deployments))
@@ -386,7 +386,7 @@ async fn suggest_slugs(
         "INSERT INTO slug_offer (slug, user_id, expires_at) SELECT unnest($1::varchar[]), $2, $3",
     )
     .bind(&slugs)
-    .bind(&principal.user.id)
+    .bind(principal.user.id)
     .bind(expires_at)
     .execute(&state.db)
     .await?;
@@ -446,13 +446,11 @@ fn matches(stored: Option<&StoredObject>, file: &ManifestFile) -> bool {
 async fn served_files(
     db: &mut PgConnection,
     folder: &str,
-) -> sqlx::Result<BTreeMap<String, StoredObject>> {
-    // Only versions an older release published mid-rollout lack them; updating
-    // one uploads every file again
-    Ok(find_version(db, folder)
+) -> anyhow::Result<BTreeMap<String, StoredObject>> {
+    let version = find_version(db, folder)
         .await?
-        .map(|version| version.files.0)
-        .unwrap_or_default())
+        .with_context(|| format!("{folder} is served without a version"))?;
+    Ok(version.files.0)
 }
 
 async fn find_version(db: &mut PgConnection, folder: &str) -> sqlx::Result<Option<Version>> {
@@ -493,7 +491,7 @@ async fn discard_version(
          ON CONFLICT DO NOTHING",
     )
     .bind(&version.folder)
-    .bind(&deployment.owner_id)
+    .bind(deployment.owner_id)
     .bind(delete_after)
     .execute(&mut *db)
     .await?;
@@ -636,8 +634,7 @@ async fn update_deployment(
     save_deployment(&mut tx, &deployment).await?;
     tx.commit().await?;
 
-    if let Some(abandoned) =
-        abandoned.filter(|abandoned| Some(abandoned) != deployment.folder.as_ref())
+    if let Some(abandoned) = abandoned
         && state.storage.delete_folder(&abandoned).await.is_err()
     {
         // The update has started, so cleanup deletes it instead of this failing
@@ -646,7 +643,7 @@ async fn update_deployment(
              VALUES ($1, $2, 0, $3) ON CONFLICT DO NOTHING",
         )
         .bind(&abandoned)
-        .bind(&deployment.owner_id)
+        .bind(deployment.owner_id)
         .bind(now)
         .execute(&state.db)
         .await?;
@@ -990,10 +987,7 @@ async fn cancel_upload(
     owned_deployment(&mut tx, &slug, &principal.user).await?;
     // Locked, so a completion either commits first and leaves nothing to cancel, or waits
     let mut deployment = lock_deployment(&mut tx, &slug).await?;
-    let cancelled = deployment
-        .pending_folder
-        .clone()
-        .filter(|pending_folder| Some(pending_folder) != deployment.folder.as_ref());
+    let cancelled = deployment.pending_folder.clone();
     // Its policies still work, so anything uploaded with them is deleted later
     discard_upload(&mut tx, &deployment).await?;
     deployment.pending_folder = None;
@@ -1037,17 +1031,14 @@ fn bulk_slugs(query: Option<&str>) -> ApiResult<Vec<String>> {
         .map(|(_, slug)| slug.into_owned())
         .collect();
     if slugs.is_empty() {
-        return Err(ApiError::invalid(
-            json!(["query", "slug"]),
-            "Field required",
-        ));
+        return Err(ApiError::invalid("slug", "give at least one"));
     }
     if slugs.len() > MAX_BULK_SITES {
         let message = format!(
-            "List should have at most {MAX_BULK_SITES} items after validation, not {}",
+            "can name at most {MAX_BULK_SITES} sites, not {}",
             slugs.len()
         );
-        return Err(ApiError::invalid(json!(["query", "slug"]), message));
+        return Err(ApiError::invalid("slug", message));
     }
     Ok(slugs)
 }
@@ -1124,6 +1115,106 @@ async fn delete_deployment(
         owned_deployment(&mut *state.db.acquire().await?, &slug, &principal.user).await?;
     remove_sites(&state, &[deployment]).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Moves sites that still serve their slug's root, as sites did before versions, into a
+/// version folder of their own, like every other site. Run once, after migrations;
+/// with nothing left to move, it does nothing.
+pub async fn move_root_sites(state: &AppState) -> anyhow::Result<()> {
+    let rooted: Vec<Deployment> = sqlx::query_as(
+        "SELECT * FROM deployment WHERE state = 'ready' AND (folder IS NULL OR folder = slug || '/')",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for deployment in rooted {
+        move_root_site(state, &deployment).await?;
+        tracing::info!("Moved {} into a version folder", deployment.slug);
+    }
+    // Versions published before their files were recorded
+    let unrecorded: Vec<String> =
+        sqlx::query_scalar("SELECT folder FROM version WHERE files = '{}'::jsonb")
+            .fetch_all(&state.db)
+            .await?;
+    for folder in unrecorded {
+        let files = state.storage.read_objects(&folder).await?;
+        sqlx::query("UPDATE version SET files = $2 WHERE folder = $1")
+            .bind(&folder)
+            .bind(JsonColumn(&files))
+            .execute(&state.db)
+            .await?;
+    }
+    Ok(())
+}
+
+async fn move_root_site(state: &AppState, deployment: &Deployment) -> anyhow::Result<()> {
+    let root = format!("{}/", deployment.slug);
+    // The root's own files, not the version folders inside it
+    let keys: Vec<String> = state
+        .storage
+        .list_keys(&root)
+        .await?
+        .into_iter()
+        .filter(|key| !starts_with_version_folder(&key[root.len()..]))
+        .collect();
+    let paths: Vec<String> = keys
+        .iter()
+        .map(|key| key[root.len()..].to_owned())
+        .collect();
+    let folder = new_folder(&deployment.slug);
+    state.storage.copy_files(&root, &folder, &paths).await?;
+    let copies: Vec<String> = paths.iter().map(|path| format!("{folder}{path}")).collect();
+    let files = state.storage.read_files(&folder, &copies).await?;
+    let size: i64 = files.values().map(|file| file.size).sum();
+
+    let mut tx = state.db.begin().await?;
+    let locked: Option<Deployment> =
+        sqlx::query_as("SELECT * FROM deployment WHERE slug = $1 FOR UPDATE")
+            .bind(&deployment.slug)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if locked.is_none_or(|locked| locked.folder != deployment.folder) {
+        // Deleted or updated meanwhile, so there's nothing left to move
+        tx.rollback().await?;
+        return state.storage.delete_folder(&folder).await;
+    }
+    let moved =
+        sqlx::query("UPDATE version SET folder = $1, files = $2, size = $3 WHERE folder = $4")
+            .bind(&folder)
+            .bind(JsonColumn(&files))
+            .bind(size)
+            .bind(&root)
+            .execute(&mut *tx)
+            .await?;
+    if moved.rows_affected() == 0 {
+        sqlx::query(
+            "INSERT INTO version (folder, slug, created_at, retired_at, file_count, size, spa, description, files)
+             VALUES ($1, $2, $3, NULL, $4, $5, $6, '', $7)",
+        )
+        .bind(&folder)
+        .bind(&deployment.slug)
+        .bind(deployment.created_at)
+        .bind(files.len() as i32)
+        .bind(size)
+        .bind(deployment.spa)
+        .bind(JsonColumn(&files))
+        .execute(&mut *tx)
+        .await?;
+    }
+    // Counted again from the versions, which an older site's totals may not match
+    sqlx::query(
+        "UPDATE deployment SET folder = $2,
+             pending_folder = nullif(pending_folder, $3),
+             storage_size = (SELECT coalesce(sum(size), 0) FROM version WHERE slug = $1),
+             version_count = (SELECT count(*) FROM version WHERE slug = $1)
+         WHERE slug = $1",
+    )
+    .bind(&deployment.slug)
+    .bind(&folder)
+    .bind(&root)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    state.storage.delete_paths(&root, &paths).await
 }
 
 #[cfg(test)]

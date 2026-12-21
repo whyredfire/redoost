@@ -182,7 +182,7 @@ values.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `REDOOST_APP_ORIGIN` | | Dashboard origin, allowed to upload to the bucket |
-| `REDOOST_LOG_LEVEL` | | `INFO` or `VERBOSE` |
+| `REDOOST_LOG_LEVEL` | `info` | `error`, `warn`, `info`, `debug`, or `trace` |
 | `REDOOST_DATABASE_URL` | | Postgres database URL, `postgres://user:password@host/db` |
 | `REDOOST_S3_ENDPOINT` | | S3 endpoint used by the API |
 | `REDOOST_S3_PUBLIC_ENDPOINT` | | S3 endpoint used by browsers for uploads |
@@ -195,7 +195,7 @@ values.
 | `REDOOST_MAX_DEPLOYMENT_FILES` | `2000` | Most files allowed in a site |
 | `REDOOST_MAX_ACCOUNT_SIZE` | `500MiB` | Largest total size of a user's sites, counting every kept version and uploads in progress |
 | `REDOOST_KEPT_VERSIONS` | `5` | Versions each site keeps to roll back to, counting the one served |
-| `REDOOST_UPLOAD_WINDOW` | `PT1H` | How long upload policies stay valid (at most 24 hours) |
+| `REDOOST_UPLOAD_WINDOW` | `1h` | How long upload policies stay valid, like `30m` or `1h` (at most 24 hours) |
 | `REDOOST_JWT_SECRET` | | Signs the API's tokens, e.g. from `openssl rand -hex 32` |
 | `REDOOST_OIDC_ISSUER` | | OIDC issuer users sign in with |
 | `REDOOST_OIDC_PROVIDER` | `google` | Who the issuer signs users in with, for the sign-in button |

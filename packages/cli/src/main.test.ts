@@ -288,6 +288,25 @@ describe("publishing", () => {
     expect(patch.expires_at).toStartWith("2100-01-01T00:00:00");
   });
 
+  test("publish with no expiry clears it", async () => {
+    const context = siteWith({ "index.html": "<h1>new</h1>" });
+
+    await context.run([
+      "publish",
+      context.site,
+      "-u",
+      "brave-otter-1a2b",
+      "--expires",
+      "never",
+    ]);
+
+    const [manifest] = context.server.sent(
+      "PUT /api/deployments/brave-otter-1a2b"
+    );
+
+    expect(manifest.expires_at).toBeNull();
+  });
+
   test.each([204, 503])(
     "failed updates free the site, even when freeing it answers %d",
     async (cancelStatus) => {

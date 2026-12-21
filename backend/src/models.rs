@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
-use chrono::{DateTime, NaiveDateTime, SubsecRound, Utc};
+use chrono::{DateTime, SubsecRound, Utc};
 use petname::Petnames;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::json;
 use sqlx::types::Json;
+use uuid::Uuid;
 
 use crate::config::{Provider, Settings, human_readable};
 use crate::error::{ApiError, ApiResult};
@@ -23,8 +23,8 @@ pub fn random_hex(bytes: usize) -> String {
 }
 
 // Each publish or update uploads into its own folder, like brave-otter-1a2b/v-0123456789ab/,
-// so a site switches to it in one step. Sites from before versions keep their files at
-// the slug's root, next to their newer versions' folders.
+// so a site switches to it in one step. Sites from before versions served their slug's
+// root, with version folders inside it, until move_root_sites moved them.
 pub fn starts_with_version_folder(path: &str) -> bool {
     let bytes = path.as_bytes();
     bytes.len() >= 15
@@ -67,7 +67,7 @@ pub fn is_slug(slug: &str) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
-#[sqlx(type_name = "deploymentstate", rename_all = "lowercase")]
+#[sqlx(type_name = "deployment_state", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum DeploymentState {
     Uploading,
@@ -102,7 +102,7 @@ pub struct Deployment {
     /// Until when the latest upload holds the site; its policies expire then
     pub locked_until: DateTime<Utc>,
     #[serde(skip)]
-    pub owner_id: String,
+    pub owner_id: Uuid,
     /// Storage prefix of the files being served
     #[serde(skip)]
     pub folder: Option<String>,
@@ -184,7 +184,7 @@ impl VersionInfo {
 
 #[derive(Clone, Debug, Serialize, sqlx::FromRow)]
 pub struct User {
-    pub id: String,
+    pub id: Uuid,
     /// Who the user signs in with
     pub provider: Provider,
     pub email: Option<String>,
@@ -217,7 +217,8 @@ impl User {
 /// - read: list the user's sites, their files, and their storage use
 /// - publish: create sites and update them, completing or cancelling the upload
 /// - manage: take sites offline or online, describe them, and delete them
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
+#[sqlx(type_name = "token_scope", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
     Read,
@@ -242,7 +243,7 @@ impl Scope {
 /// - cli: by redoost login, named after the machine, with every scope for 30 days
 /// - manual: in the dashboard's settings, with chosen scopes and expiry
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
-#[sqlx(type_name = "tokensource", rename_all = "lowercase")]
+#[sqlx(type_name = "token_source", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum TokenSource {
     Cli,
@@ -259,17 +260,17 @@ pub struct ApiToken {
     #[serde(skip)]
     pub secret_hash: String,
     #[serde(skip)]
-    pub user_id: String,
+    pub user_id: Uuid,
     pub source: TokenSource,
-    pub scopes: Json<Vec<Scope>>,
+    pub scopes: Vec<Scope>,
     pub created_at: DateTime<Utc>,
     /// When it last authenticated a request
     pub last_used_at: Option<DateTime<Utc>>,
     pub expires_at: Option<DateTime<Utc>>,
 }
 
-// Request bodies. They're checked by hand after parsing, with messages like
-// pydantic's, which is what clients show.
+// Request bodies. Serde checks their shape; validate() checks what serde can't, naming
+// the field that's wrong.
 
 #[derive(Deserialize)]
 pub struct ManifestFile {
@@ -312,23 +313,20 @@ impl Manifest {
     pub fn validate(&mut self, settings: &Settings) -> ApiResult<()> {
         let count = self.files.len();
         if count == 0 {
-            return Err(ApiError::invalid(
-                json!(["body", "files"]),
-                "List should have at least 1 item after validation, not 0",
-            ));
+            return Err(ApiError::invalid("files", "must list at least one file"));
         }
         if count > settings.max_deployment_files {
             return Err(ApiError::invalid(
-                json!(["body", "files"]),
+                "files",
                 format!(
-                    "List should have at most {} items after validation, not {count}",
+                    "can list at most {} files, not {count}",
                     settings.max_deployment_files
                 ),
             ));
         }
         for (index, file) in self.files.iter_mut().enumerate() {
             file.validate(settings).map_err(|(field, msg)| {
-                ApiError::invalid(json!(["body", "files", index, field]), msg)
+                ApiError::invalid(format!("files[{index}].{field}"), msg)
             })?;
         }
         self.description = description(self.description.take(), "description")?;
@@ -338,22 +336,16 @@ impl Manifest {
 
         let paths: HashSet<&str> = self.files.iter().map(|file| file.path.as_str()).collect();
         if paths.len() != count {
-            return Err(ApiError::invalid(
-                json!(["body"]),
-                "Value error, Duplicate file paths",
-            ));
+            return Err(ApiError::invalid("files", "lists a path more than once"));
         }
         if !paths.contains("index.html") {
-            return Err(ApiError::invalid(
-                json!(["body"]),
-                "Value error, A root index.html is required",
-            ));
+            return Err(ApiError::invalid("files", "must include a root index.html"));
         }
         if self.total_size() > settings.max_deployment_size as i64 {
             let limit = human_readable(settings.max_deployment_size);
             return Err(ApiError::invalid(
-                json!(["body"]),
-                format!("Value error, Deployment exceeds {limit}"),
+                "files",
+                format!("add up to more than {limit}"),
             ));
         }
         Ok(())
@@ -372,18 +364,13 @@ impl Manifest {
 impl ManifestFile {
     /// Checks the file, saying which field is wrong and how.
     fn validate(&mut self, settings: &Settings) -> Result<(), (&'static str, String)> {
-        validate_path(&self.path).map_err(|msg| ("path", format!("Value error, {msg}")))?;
+        validate_path(&self.path).map_err(|msg| ("path", msg.to_owned()))?;
         if self.size < 0 {
-            return Err(("size", "Input should be greater than or equal to 0".into()));
+            return Err(("size", "can't be negative".into()));
         }
         if self.size as u64 > settings.max_file_size {
-            return Err((
-                "size",
-                format!(
-                    "Input should be less than or equal to {}",
-                    settings.max_file_size
-                ),
-            ));
+            let limit = human_readable(settings.max_file_size);
+            return Err(("size", format!("can be at most {limit}")));
         }
         if !is_sha256(&self.sha256) {
             return Err(("sha256", SHA256_PATTERN.into()));
@@ -403,7 +390,7 @@ impl ManifestFile {
     }
 }
 
-const SHA256_PATTERN: &str = "String should match pattern '^[A-Za-z0-9+/]{43}=$'";
+const SHA256_PATTERN: &str = "must be a base64-encoded SHA-256 digest";
 
 /// A base64-encoded SHA-256 digest, as S3 takes it.
 fn is_sha256(digest: &str) -> bool {
@@ -421,18 +408,13 @@ fn validate_path(path: &str) -> Result<(), &'static str> {
         || path.split('/').any(|part| ["", ".", ".."].contains(&part))
     {
         return Err(
-            "Must be a relative path of at most 900 bytes without empty, '.' or '..' segments",
+            "must be a relative path of at most 900 bytes, without empty, `.` or `..` parts",
         );
-    }
-    // Version folders go inside a site's root, where these would be mistaken for one
-    if starts_with_version_folder(path) {
-        return Err("Can't start with a folder named like v-0123456789ab");
     }
     Ok(())
 }
 
-/// Like Python's str.isprintable: no control characters, invisible formatting, or
-/// separators other than a space.
+/// No control characters, invisible formatting, or separators other than a space.
 fn printable(c: char) -> bool {
     !(c.is_control()
         || (c.is_whitespace() && c != ' ')
@@ -445,10 +427,7 @@ fn description(value: Option<String>, field: &str) -> ApiResult<Option<String>> 
     let Some(value) = value else { return Ok(None) };
     let value = value.trim().to_owned();
     if value.chars().count() > 200 {
-        return Err(ApiError::invalid(
-            json!(["body", field]),
-            "String should have at most 200 characters",
-        ));
+        return Err(ApiError::invalid(field, "can be at most 200 characters"));
     }
     Ok(Some(value))
 }
@@ -457,14 +436,8 @@ fn description(value: Option<String>, field: &str) -> ApiResult<Option<String>> 
 fn token_name(value: &str) -> ApiResult<String> {
     let value = value.trim();
     match value.chars().count() {
-        0 => Err(ApiError::invalid(
-            json!(["body", "name"]),
-            "String should have at least 1 character",
-        )),
-        101.. => Err(ApiError::invalid(
-            json!(["body", "name"]),
-            "String should have at most 100 characters",
-        )),
+        0 => Err(ApiError::invalid("name", "can't be empty")),
+        101.. => Err(ApiError::invalid("name", "can be at most 100 characters")),
         _ => Ok(value.to_owned()),
     }
 }
@@ -472,28 +445,22 @@ fn token_name(value: &str) -> ApiResult<String> {
 /// Expiries are set to a time still to come.
 fn ahead(moment: Option<DateTime<Utc>>, field: &str) -> ApiResult<()> {
     if moment.is_some_and(|moment| moment <= Utc::now()) {
-        return Err(ApiError::invalid(
-            json!(["body", field]),
-            "Value error, Must be in the future",
-        ));
+        return Err(ApiError::invalid(field, "must be in the future"));
     }
     Ok(())
 }
 
-/// An RFC 3339 time; one without an offset is in UTC.
+/// An RFC 3339 time, like 2026-12-31T18:00:00Z, to the microsecond Postgres keeps.
 fn datetime<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error> {
     let Some(text) = Option::<String>::deserialize(deserializer)? else {
         return Ok(None);
     };
     DateTime::parse_from_rfc3339(&text)
-        .map(|moment| moment.to_utc())
-        .or_else(|_| {
-            NaiveDateTime::parse_from_str(&text, "%Y-%m-%dT%H:%M:%S%.f")
-                .map(|moment| moment.and_utc())
-        })
-        .map(|moment| Some(moment.trunc_subsecs(6)))
+        .map(|moment| Some(moment.to_utc().trunc_subsecs(6)))
         .map_err(|_| {
-            serde::de::Error::custom(format!("Input should be a valid datetime, not {text}"))
+            serde::de::Error::custom(format!(
+                "expected an RFC 3339 time like 2026-12-31T18:00:00Z, not {text}"
+            ))
         })
 }
 
@@ -531,13 +498,14 @@ pub struct UserChange {
 impl UserChange {
     /// The limit to store, None for the server's.
     pub fn validate(self) -> ApiResult<Option<i64>> {
-        let loc = json!(["body", "storage_limit"]);
         match self.storage_limit {
-            None => Err(ApiError::invalid(loc, "Field required")),
-            Some(Some(limit)) if limit < 0 => Err(ApiError::invalid(
-                loc,
-                "Input should be greater than or equal to 0",
+            None => Err(ApiError::invalid(
+                "storage_limit",
+                "is required, in bytes or null for the server's",
             )),
+            Some(Some(limit)) if limit < 0 => {
+                Err(ApiError::invalid("storage_limit", "can't be negative"))
+            }
             Some(limit) => Ok(limit),
         }
     }
@@ -581,8 +549,8 @@ impl ApiTokenCreate {
         self.name = token_name(&self.name)?;
         if self.scopes.is_empty() {
             return Err(ApiError::invalid(
-                json!(["body", "scopes"]),
-                "List should have at least 1 item after validation, not 0",
+                "scopes",
+                "must include at least one scope",
             ));
         }
         // Repeats are dropped, keeping the order they came in
@@ -661,6 +629,7 @@ mod tests {
             "index.html",
             ".well-known/security.txt",
             "docs/café menu.html",
+            "v-0123456789ab/blob",
         ] {
             assert!(validate_path(path).is_ok(), "{path}");
         }
@@ -675,7 +644,6 @@ mod tests {
             "a\\b",
             "a\nb",
             &long,
-            "v-0123456789ab/blob",
         ] {
             assert!(validate_path(path).is_err(), "{path}");
         }

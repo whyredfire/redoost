@@ -151,7 +151,7 @@ const signedInRoutes = (state: State) =>
       () =>
         state.usage
           ? reply(200, state.usage)
-          : reply(404, { detail: "Not Found" }),
+          : reply(404, { error: "Not found" }),
     ],
     ["GET /api/deployments/limits", () => reply(200, state.limits)],
     [
@@ -196,7 +196,7 @@ const restore = (state: State, request: Recorded) => {
 
   return state.versions.some(({ id }) => id === version)
     ? reply(200, ready)
-    : reply(404, { detail: "Version not found" });
+    : reply(404, { error: "Version not found" });
 };
 
 const claim = (state: State) => {
@@ -227,7 +227,7 @@ const handle = (state: State, request: Recorded, uploadUrl: string) => {
   }
 
   if (request.authorization !== "Bearer token") {
-    return reply(401, { detail: "Invalid token" });
+    return reply(401, { error: "Invalid token" });
   }
 
   if (

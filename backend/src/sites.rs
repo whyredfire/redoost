@@ -21,19 +21,21 @@ async fn resolve_site(
 ) -> ApiResult<Response> {
     let deployment = find_deployment(&mut *state.db.acquire().await?, &slug).await?;
     // Nginx's auth_request only understands 2xx, 401 and 403
-    let Some(deployment) = deployment.filter(|deployment| {
-        deployment.state == DeploymentState::Ready
-            && deployment.enabled
-            && !deployment.suspended
-            && deployment
-                .expires_at
-                .is_none_or(|expires_at| expires_at > Utc::now())
-    }) else {
+    // The version folder being served, which changes when an update completes
+    let Some((folder, spa)) = deployment
+        .filter(|deployment| {
+            deployment.state == DeploymentState::Ready
+                && deployment.enabled
+                && !deployment.suspended
+                && deployment
+                    .expires_at
+                    .is_none_or(|expires_at| expires_at > Utc::now())
+        })
+        .and_then(|deployment| Some((deployment.folder?, deployment.spa)))
+    else {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Site not available"));
     };
-    let spa = if deployment.spa { "1" } else { "0" };
-    // The folder being served, which changes when an update completes
-    let folder = deployment.folder.unwrap_or_else(|| format!("{slug}/"));
+    let spa = if spa { "1" } else { "0" };
     let root = format!("/{}", folder.strip_suffix('/').unwrap_or(&folder));
     Ok((
         StatusCode::NO_CONTENT,

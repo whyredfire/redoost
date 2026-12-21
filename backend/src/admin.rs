@@ -8,6 +8,7 @@ use axum::{Json, Router};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::{Principal, delete_account, is_admin};
@@ -93,12 +94,7 @@ fn read_search(query: Option<&str>) -> ApiResult<(String, i64)> {
                     .parse()
                     .ok()
                     .filter(|page| *page >= 1)
-                    .ok_or_else(|| {
-                        ApiError::invalid(
-                            json!(["query", "page"]),
-                            "Input should be a whole number from 1",
-                        )
-                    })?;
+                    .ok_or_else(|| ApiError::invalid("page", "must be a whole number from 1"))?;
             }
             _ => {}
         }
@@ -143,7 +139,7 @@ async fn list_users(
     .bind((page - 1) * PAGE_SIZE)
     .fetch_all(&mut *db)
     .await?;
-    let ids: Vec<&str> = rows.iter().map(|row| row.user.id.as_str()).collect();
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.user.id).collect();
     let sites: Vec<Deployment> = sqlx::query_as(
         "SELECT * FROM deployment WHERE state = 'ready' AND owner_id = ANY($1)
          ORDER BY created_at DESC",
@@ -151,12 +147,9 @@ async fn list_users(
     .bind(&ids)
     .fetch_all(&mut *db)
     .await?;
-    let mut by_owner: HashMap<String, Vec<Deployment>> = HashMap::new();
+    let mut by_owner: HashMap<Uuid, Vec<Deployment>> = HashMap::new();
     for site in sites {
-        by_owner
-            .entry(site.owner_id.clone())
-            .or_default()
-            .push(site);
+        by_owner.entry(site.owner_id).or_default().push(site);
     }
     let overview = Overview {
         limit: state.settings.max_account_size,
@@ -245,6 +238,15 @@ async fn delete_site(
     Ok(StatusCode::NO_CONTENT)
 }
 
+fn user_not_found() -> ApiError {
+    ApiError::new(StatusCode::NOT_FOUND, "User not found")
+}
+
+/// A user ID from the path; one that isn't a UUID names no user.
+fn parse_user_id(id: &str) -> ApiResult<Uuid> {
+    id.parse().map_err(|_| user_not_found())
+}
+
 async fn delete_user(
     State(state): State<AppState>,
     principal: Principal,
@@ -252,10 +254,10 @@ async fn delete_user(
 ) -> ApiResult<StatusCode> {
     principal.admin(&state.settings)?;
     let user: User = sqlx::query_as("SELECT * FROM users WHERE id = $1")
-        .bind(&user_id)
+        .bind(parse_user_id(&user_id)?)
         .fetch_optional(&state.db)
         .await?
-        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "User not found"))?;
+        .ok_or_else(user_not_found)?;
     // Admins, the one asking included, are removed from REDOOST_ADMIN_EMAILS first
     if is_admin(&state.settings, &user) {
         return Err(ApiError::new(
@@ -263,7 +265,7 @@ async fn delete_user(
             "Admins can't be deleted here",
         ));
     }
-    delete_account(&state, &user.id).await?;
+    delete_account(&state, user.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -275,14 +277,15 @@ async fn change_user(
     body: Bytes,
 ) -> ApiResult<Json<Value>> {
     principal.admin(&state.settings)?;
+    let user_id = parse_user_id(&user_id)?;
     let storage_limit = parse_body::<UserChange>(&body)?.validate()?;
     let changed = sqlx::query("UPDATE users SET storage_limit = $2 WHERE id = $1")
-        .bind(&user_id)
+        .bind(user_id)
         .bind(storage_limit)
         .execute(&state.db)
         .await?;
     if changed.rows_affected() == 0 {
-        return Err(ApiError::new(StatusCode::NOT_FOUND, "User not found"));
+        return Err(user_not_found());
     }
     // As the user list names them, like the other changes answering with what changed
     let limit = storage_limit.unwrap_or(state.settings.max_account_size as i64);

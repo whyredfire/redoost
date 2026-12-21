@@ -11,7 +11,10 @@ Every request apart from `/health`, `/api/version`, the limits, the auth
 config, starting and claiming a CLI sign-in, and `/internal/sites` sends
 `Authorization: Bearer <token>`: a JWT the API issues to the dashboard, or an
 API token. Missing, expired, or unknown tokens get 401, and other users'
-deployments 403. JWTs are valid for 30 days, and users sign in one of two ways:
+deployments 403. Errors come as `{"error": "message"}`: 400 for a body that isn't
+JSON, and 422 for one that doesn't fit, naming the field, like
+`files[0].path: must be relative`. JWTs are valid for 30 days, and users sign in
+one of two ways:
 
 - **With an OIDC provider**, when `REDOOST_OIDC_ISSUER` is set: clients sign in
   with the authorization code flow and PKCE, then send the code to
@@ -72,9 +75,8 @@ account: those take the dashboard's JWT.
 ## API
 
 - `GET /health`
-- `GET /api/version`: the deployed version, which `redoost update` installs
-  from npm. `cli_sha256` is always `null`, so CLIs from before the npm
-  release (Python) don't try to update themselves.
+- `GET /api/version`: `{"version"}`, the deployed version, which
+  `redoost update` installs from npm.
 - `GET /api/deployments/limits`: the file, deployment, and file count limits.
 - `GET /api/deployments/usage`: bytes the user's sites take up, and the most
   they can.
@@ -160,18 +162,16 @@ file's key, size, content type, and SHA-256, and expire after
 
 sqlx manages the schema from the SQL files in `migrations/`, which are embedded
 in the binary when it's built. `redoost-api migrate` applies the ones a
-database hasn't had yet; the one-off `migrate` service runs it before `api`
-starts, like the init container on the API pod. Watch mode rebuilds and reruns
+database hasn't had yet, then moves any site still served from its slug's root,
+as sites were before versions, into a version folder like the rest. The one-off
+`migrate` service runs it before `api` starts, like the init container on the API pod. Watch mode rebuilds and reruns
 it when `migrations/` changes.
 
 To change the schema, add a file named `<version>_<description>.sql`, with a
 version after the last one, and never edit one that's been released.
 
-The first migration is a baseline equal to the schema the Python backend's
-Alembic migrations left. A fresh database gets that schema; a database already
-migrated by Alembic must be at its last revision, and then keeps its tables and
-only loses the `alembic_version` table. Upgrade to the last Python release
-first if it isn't.
+The first migration is the baseline schema. Released migrations are checksummed
+in every database that ran them, so even that one stays as it is.
 
 ## Cleanup
 

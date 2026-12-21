@@ -72,7 +72,8 @@ api:
     tag: 0.7.0
     pullPolicy: Always
   replicas: 1
-  logLevel: INFO
+  # error, warn, info, debug, or trace
+  logLevel: info
   maxFileSize: 20MiB
   maxDeploymentSize: 150MiB
   maxDeploymentFiles: 2000
@@ -81,7 +82,8 @@ api:
   # Versions each site keeps, counting the one being served, all counting toward
   # its owner's storage
   keptVersions: 5
-  uploadWindow: PT1H
+  # How long upload policies stay valid, like 30m or 1h; at most 24 hours
+  uploadWindow: 1h
   # Comma-separated emails of users who see every user and site in Settings → Admin
   adminEmails: ""
   resources:

@@ -304,7 +304,7 @@ async fn api_tokens_are_held_to_their_scopes() {
     assert_eq!(app.patch(&url, &reader, change.clone()).await.status, 403);
     let response = app.patch(&url, &publisher, change.clone()).await;
     assert_eq!(response.status, 403);
-    assert_eq!(response.body["detail"], "This token can't manage sites");
+    assert_eq!(response.body["error"], "This token can't manage sites");
     assert_eq!(app.patch(&url, &manager, change).await.status, 200);
 }
 
@@ -700,7 +700,7 @@ async fn signing_in_again_finds_the_same_user() {
 async fn signing_in_again_keeps_details_current() {
     let (app, provider) = accounts().await;
     let created_at = async |id: &Value| -> chrono::DateTime<Utc> {
-        sqlx::query_scalar("SELECT created_at FROM users WHERE id = $1")
+        sqlx::query_scalar("SELECT created_at FROM users WHERE id = $1::uuid")
             .bind(id.as_str().unwrap())
             .fetch_one(&app.db)
             .await
@@ -747,10 +747,7 @@ async fn failed_sign_in() {
 
     let response = sign_in(&app).await;
     assert_eq!(response.status, 400);
-    assert_eq!(
-        response.body["detail"],
-        "Couldn't sign in with the provider"
-    );
+    assert_eq!(response.body["error"], "Couldn't sign in with the provider");
 }
 
 #[tokio::test]

@@ -1,17 +1,16 @@
 use anyhow::Result;
 use clap::Parser;
 use redoost_api::config::Settings;
-use redoost_api::{AppState, app, cleanup, migrate, setup_bucket};
+use redoost_api::{AppState, app, cleanup, deployments, migrate, setup_bucket};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tracing::Level;
 
 /// Redoost's API, and the jobs that run next to it.
 #[derive(Parser)]
 enum Command {
     /// Serve the API on port 8000
     Serve,
-    /// Bring the database schema up to date
+    /// Bring the database schema up to date, and move sites from older layouts
     Migrate,
     /// Remove expired uploads, orphaned files, and discarded folders
     Cleanup,
@@ -23,16 +22,16 @@ enum Command {
 async fn main() -> Result<()> {
     let command = Command::parse();
     let settings = Settings::from_env()?;
-    let level = if settings.log_level == "VERBOSE" {
-        Level::DEBUG
-    } else {
-        Level::INFO
-    };
-    tracing_subscriber::fmt().with_max_level(level).init();
+    tracing_subscriber::fmt()
+        .with_max_level(settings.log_level)
+        .init();
     let state = AppState::new(settings)?;
     match command {
         Command::Serve => serve(state).await,
-        Command::Migrate => migrate(&state.db).await,
+        Command::Migrate => {
+            migrate(&state.db).await?;
+            deployments::move_root_sites(&state).await
+        }
         Command::Cleanup => {
             let report = cleanup::run(&state).await?;
             tracing::info!(

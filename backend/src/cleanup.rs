@@ -84,20 +84,19 @@ pub async fn run(state: &AppState) -> Result<Report> {
 
     // Updates nobody finished or cancelled. The statement takes the folders off their
     // rows and queues them in one go, skipping rows the API has locked to change them.
-    // Sites from before versions uploaded into the folder they serve, which stays.
     sqlx::query(
         "WITH abandoned AS (
-             SELECT slug, owner_id, pending_folder, folder AS served FROM deployment
+             SELECT slug, owner_id, pending_folder FROM deployment
              WHERE state = 'ready' AND pending_folder IS NOT NULL AND locked_until < $1
              LIMIT 100 FOR UPDATE SKIP LOCKED
          ), cleared AS (
              UPDATE deployment SET pending_folder = NULL, pending_size = 0, pending_digest = NULL
              FROM abandoned WHERE deployment.slug = abandoned.slug
-             RETURNING abandoned.pending_folder, abandoned.owner_id, abandoned.served
+             RETURNING abandoned.pending_folder, abandoned.owner_id
          )
          INSERT INTO discarded_folder (folder, owner_id, size, delete_after)
          SELECT pending_folder, owner_id, 0, $1 FROM cleared
-         WHERE pending_folder IS NOT NULL AND pending_folder IS DISTINCT FROM served
+         WHERE pending_folder IS NOT NULL
          ON CONFLICT DO NOTHING",
     )
     .bind(now)

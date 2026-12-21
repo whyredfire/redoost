@@ -34,10 +34,7 @@ async fn rejected_codes_fail_the_sign_in() {
     let response = sign_in(&app).await;
 
     assert_eq!(response.status, 400);
-    assert_eq!(
-        response.body["detail"],
-        "Couldn't sign in with the provider"
-    );
+    assert_eq!(response.body["error"], "Couldn't sign in with the provider");
     assert!(!provider.requests().contains(&"userinfo"));
 }
 
@@ -50,7 +47,7 @@ async fn malformed_configuration_fails() {
 
     assert_eq!(response.status, 502);
     assert_eq!(
-        response.body["detail"],
+        response.body["error"],
         "Couldn't read the provider's configuration"
     );
 }

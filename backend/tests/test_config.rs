@@ -43,19 +43,21 @@ async fn database_must_be_postgres() {
 }
 
 #[tokio::test]
-async fn database_urls_from_the_python_release_keep_working() {
+async fn database_urls_are_postgres_urls() {
     let _serial = serial().await;
     for url in [
-        "postgresql+asyncpg://user:password@host/redoost",
         "postgresql://user:password@host/redoost",
         "postgres://user:password@host/redoost",
     ] {
         let settings = settings_with(&[("REDOOST_DATABASE_URL", Some(url))]).unwrap();
-        assert!(!settings.database_url.contains("+asyncpg"), "{url}");
+        assert_eq!(settings.database_url, url);
+    }
+    for url in [
+        "postgresql+asyncpg://user:password@host/redoost",
+        "mysql://user:password@host/redoost",
+    ] {
         assert!(
-            settings
-                .database_url
-                .ends_with("user:password@host/redoost"),
+            settings_with(&[("REDOOST_DATABASE_URL", Some(url))]).is_err(),
             "{url}"
         );
     }
@@ -66,12 +68,12 @@ async fn settings_load_prefixed_environment() {
     let _serial = serial().await;
     let settings = settings_with(&[
         ("REDOOST_S3_BUCKET", Some("test-sites")),
-        ("REDOOST_LOG_LEVEL", Some("VERBOSE")),
+        ("REDOOST_LOG_LEVEL", Some("debug")),
     ])
     .unwrap();
 
     assert_eq!(settings.s3_bucket, "test-sites");
-    assert_eq!(settings.log_level, "VERBOSE");
+    assert_eq!(settings.log_level, tracing::Level::DEBUG);
 }
 
 #[tokio::test]
@@ -106,9 +108,9 @@ async fn sizes_take_bytes_or_units() {
 }
 
 #[tokio::test]
-async fn upload_window_takes_iso_durations_or_seconds() {
+async fn upload_window_takes_durations() {
     let _serial = serial().await;
-    for (window, seconds) in [("PT1H", 3600), ("PT30M", 1800), ("90", 90)] {
+    for (window, seconds) in [("1h", 3600), ("30m", 1800), ("90s", 90)] {
         let settings = settings_with(&[("REDOOST_UPLOAD_WINDOW", Some(window))]).unwrap();
         assert_eq!(
             settings.upload_window,
@@ -121,7 +123,7 @@ async fn upload_window_takes_iso_durations_or_seconds() {
 #[tokio::test]
 async fn upload_window_is_capped_at_24_hours() {
     let _serial = serial().await;
-    assert!(settings_with(&[("REDOOST_UPLOAD_WINDOW", Some("PT25H"))]).is_err());
+    assert!(settings_with(&[("REDOOST_UPLOAD_WINDOW", Some("25h"))]).is_err());
 }
 
 #[tokio::test]

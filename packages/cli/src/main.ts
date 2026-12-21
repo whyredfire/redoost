@@ -23,7 +23,7 @@ Commands:
   -d, --description <text>    a note to tell the site apart (updates keep the current one without it)
   -m, --message <text>        what this version changes, shown in redoost versions
       --expires <when>        when the site goes offline: a date like 2026-12-31, online
-                              through that day, or a time like 2026-12-31T18:00
+                              through that day, a time like 2026-12-31T18:00, or never
   preview <path>              serve a folder, zip, or HTML file locally, as it would be published
       --host <host>           address to listen on; 0.0.0.0 for every network (default: 127.0.0.1)
   -p, --port <port>           port to listen on (default: a free one)
@@ -70,6 +70,10 @@ class UsageError extends Error {
 }
 
 const when = (text: string, name: string) => {
+  if (text === "never") {
+    return null;
+  }
+
   const moment = expiry(text);
 
   if (moment === null) {
@@ -205,11 +209,7 @@ const usages = new Map<string, Command>([
       args: "<slug> <when>",
       options: [],
       run: (context, [slug = "", text = ""]) =>
-        commands.expire(
-          context,
-          slug,
-          text === "never" ? null : when(text, "<when>")
-        ),
+        commands.expire(context, slug, when(text, "<when>")),
     },
   ],
   ["update", { args: "", options: [], run: commands.update }],

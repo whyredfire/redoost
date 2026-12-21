@@ -3,6 +3,7 @@ use std::env;
 use anyhow::{Context, Result, bail};
 use chrono::TimeDelta;
 use serde::{Deserialize, Serialize};
+use tracing::Level;
 use url::Url;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
@@ -15,8 +16,8 @@ pub enum Provider {
 /// The API's configuration, from REDOOST_* environment variables.
 #[derive(Clone)]
 pub struct Settings {
-    /// Log verbosity, INFO or VERBOSE
-    pub log_level: String,
+    /// The most detailed logs to write
+    pub log_level: Level,
     /// Frontend origin allowed to upload to S3
     pub app_origin: String,
     /// Version reported by /health
@@ -72,7 +73,7 @@ impl std::fmt::Debug for Settings {
 impl Settings {
     pub fn from_env() -> Result<Settings> {
         let settings = Settings {
-            log_level: required("LOG_LEVEL")?,
+            log_level: parse("LOG_LEVEL", Level::INFO, |value| Ok(value.parse()?))?,
             app_origin: required("APP_ORIGIN")?,
             version: optional("VERSION").unwrap_or_else(|| "dev".into()),
             database_url: database_url(&required("DATABASE_URL")?)?,
@@ -86,7 +87,7 @@ impl Settings {
             },
             oidc_client_id: optional("OIDC_CLIENT_ID"),
             oidc_client_secret: optional("OIDC_CLIENT_SECRET"),
-            dev_sign_in: parse("DEV_SIGN_IN", false, boolean)?,
+            dev_sign_in: parse("DEV_SIGN_IN", false, |value| Ok(value.parse()?))?,
             admin_emails: optional("ADMIN_EMAILS")
                 .unwrap_or_default()
                 .split(',')
@@ -111,9 +112,6 @@ impl Settings {
     }
 
     fn validate(&self) -> Result<()> {
-        if !["INFO", "VERBOSE"].contains(&self.log_level.as_str()) {
-            bail!("REDOOST_LOG_LEVEL must be INFO or VERBOSE");
-        }
         if self.jwt_secret.chars().count() < 32 {
             bail!("REDOOST_JWT_SECRET must be at least 32 characters");
         }
@@ -158,11 +156,7 @@ fn parse<T>(name: &str, default: T, parser: impl Fn(&str) -> Result<T>) -> Resul
     }
 }
 
-// Existing deployments name the Python driver, as postgresql+asyncpg://
 fn database_url(url: &str) -> Result<String> {
-    if let Some(rest) = url.strip_prefix("postgresql+asyncpg://") {
-        return Ok(format!("postgresql://{rest}"));
-    }
     if !url.starts_with("postgres://") && !url.starts_with("postgresql://") {
         bail!("REDOOST_DATABASE_URL must be a postgres:// URL");
     }
@@ -175,14 +169,6 @@ fn http_url(name: &str, value: &str) -> Result<Url> {
         bail!("REDOOST_{name} must be an http(s) URL");
     }
     Ok(url)
-}
-
-fn boolean(value: &str) -> Result<bool> {
-    match value.to_lowercase().as_str() {
-        "1" | "on" | "t" | "true" | "y" | "yes" => Ok(true),
-        "0" | "off" | "f" | "false" | "n" | "no" => Ok(false),
-        _ => bail!("not a boolean"),
-    }
 }
 
 /// A size in bytes, like 1048576, 20MiB, or 1.5 GB.
@@ -211,61 +197,45 @@ pub fn byte_size(value: &str) -> Result<u64> {
     Ok((number * multiplier as f64) as u64)
 }
 
-/// A size the way people read it, like 500.0MiB, as pydantic's ByteSize writes it.
+/// A size the way people read it, like 500 MiB or 1.5 KiB.
 pub fn human_readable(size: u64) -> String {
     let mut number = size as f64;
-    for unit in ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] {
-        if number < 1024.0 {
-            return match unit {
-                "B" => format!("{number:.0}{unit}"),
-                _ => format!("{number:.1}{unit}"),
-            };
-        }
+    let mut units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"].iter();
+    let mut unit = units.next().expect("there are units");
+    while number >= 1024.0 {
+        let Some(next) = units.next() else { break };
         number /= 1024.0;
+        unit = next;
     }
-    format!("{number:.1}EiB")
+    let rounded = (number * 10.0).round() / 10.0;
+    format!("{rounded} {unit}")
 }
 
-/// A duration in seconds, like 3600, or in ISO 8601, like PT1H or P1DT2H30M.
+/// A duration like 90s, 30m, 1h, 2d, or 1h30m.
 pub fn duration(value: &str) -> Result<TimeDelta> {
-    if let Ok(seconds) = value.parse::<f64>() {
-        return Ok(TimeDelta::microseconds((seconds * 1e6) as i64));
-    }
-    let (negative, value) = match value.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, value),
-    };
-    let Some(value) = value.strip_prefix('P') else {
-        bail!("not a number of seconds or an ISO 8601 duration");
-    };
-    let mut seconds = 0.0;
-    let mut in_time = false;
+    let mut total = TimeDelta::zero();
     let mut number = String::new();
     for c in value.chars() {
-        let unit = match (c, in_time) {
-            ('T', false) => {
-                in_time = true;
-                continue;
-            }
-            ('0'..='9' | '.', _) => {
-                number.push(c);
-                continue;
-            }
-            ('W', false) => 604800.0,
-            ('D', false) => 86400.0,
-            ('H', true) => 3600.0,
-            ('M', true) => 60.0,
-            ('S', true) => 1.0,
-            _ => bail!("unexpected {c} in ISO 8601 duration"),
+        if c.is_ascii_digit() {
+            number.push(c);
+            continue;
+        }
+        let amount: i64 = number
+            .parse()
+            .context("each unit needs a whole number before it")?;
+        total += match c {
+            's' => TimeDelta::seconds(amount),
+            'm' => TimeDelta::minutes(amount),
+            'h' => TimeDelta::hours(amount),
+            'd' => TimeDelta::days(amount),
+            _ => bail!("unknown unit {c}; use s, m, h, or d"),
         };
-        seconds += number.parse::<f64>()? * unit;
         number.clear();
     }
-    if !number.is_empty() {
-        bail!("ISO 8601 duration ends without a unit");
+    if !number.is_empty() || value.is_empty() {
+        bail!("give a unit, like 30m or 1h");
     }
-    let duration = TimeDelta::microseconds((seconds * 1e6) as i64);
-    Ok(if negative { -duration } else { duration })
+    Ok(total)
 }
 
 #[cfg(test)]
@@ -281,19 +251,21 @@ mod tests {
     }
 
     #[test]
-    fn writes_sizes_like_pydantic() {
-        assert_eq!(human_readable(1), "1B");
-        assert_eq!(human_readable(500 * MIB), "500.0MiB");
-        assert_eq!(human_readable(1536), "1.5KiB");
+    fn writes_sizes() {
+        assert_eq!(human_readable(1), "1 B");
+        assert_eq!(human_readable(500 * MIB), "500 MiB");
+        assert_eq!(human_readable(1536), "1.5 KiB");
+        assert_eq!(human_readable(u64::MAX), "16 EiB");
     }
 
     #[test]
     fn reads_durations() {
-        assert_eq!(duration("PT1H").unwrap(), TimeDelta::hours(1));
-        assert_eq!(duration("P1DT2H30M").unwrap(), TimeDelta::minutes(1590));
-        assert_eq!(duration("3600").unwrap(), TimeDelta::hours(1));
-        assert_eq!(duration("-1").unwrap(), TimeDelta::seconds(-1));
-        assert!(duration("PT1").is_err());
-        assert!(duration("1H").is_err());
+        assert_eq!(duration("1h").unwrap(), TimeDelta::hours(1));
+        assert_eq!(duration("1h30m").unwrap(), TimeDelta::minutes(90));
+        assert_eq!(duration("90s").unwrap(), TimeDelta::seconds(90));
+        assert_eq!(duration("2d").unwrap(), TimeDelta::days(2));
+        for invalid in ["", "3600", "PT1H", "1H", "h", "-1s", "1.5h"] {
+            assert!(duration(invalid).is_err(), "{invalid}");
+        }
     }
 }

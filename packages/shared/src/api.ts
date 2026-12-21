@@ -34,30 +34,25 @@ export class ApiError extends Error {
 const isString = (value: unknown): value is string => typeof value === "string";
 
 interface ErrorBody {
-  detail?: string | { msg: string }[];
+  error?: string;
 }
 
-/** The message in an error response, as FastAPI-style {"detail"} bodies give it. */
-export const detailMessage = (body: ErrorBody | null, status: number) => {
-  const detail = body?.detail;
+/** The message in an error response, which the API sends as {"error": "message"}. */
+export const errorBodyMessage = (body: ErrorBody | null, status: number) => {
+  const message = body?.error;
 
-  if (Array.isArray(detail)) {
-    return detail.map((item) => item.msg).join("; ");
-  }
-
-  if (isString(detail)) {
-    return detail;
-  }
-
-  return `Request failed (${status}).`;
+  return isString(message) ? message : `Request failed (${status}).`;
 };
 
 export const checkResponse = async (response: Response) => {
   if (!response.ok) {
-    // SAFETY: error bodies are {"detail"} or unreadable, and detailMessage handles either
+    // SAFETY: error bodies are {"error"} or unreadable, and errorBodyMessage handles either
     const body = (await response.json().catch(() => null)) as ErrorBody | null;
 
-    throw new ApiError(response.status, detailMessage(body, response.status));
+    throw new ApiError(
+      response.status,
+      errorBodyMessage(body, response.status)
+    );
   }
 };
 

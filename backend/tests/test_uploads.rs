@@ -112,7 +112,7 @@ async fn rejects_other_keys() {
     let slug = created["slug"].as_str().unwrap();
     for other in [
         key(&created, "other.html"),
-        // The folder older sites are served from
+        // The site's root, outside its version folders
         format!("{slug}/index.html"),
         "other-slug/index.html".to_string(),
     ] {
@@ -160,7 +160,7 @@ async fn completes_once_every_file_is_uploaded() {
     app.upload(&created, "index.html", FILES[0].1).await;
     let response = app.post(&complete, &token, manifest(&FILES)).await;
     assert_eq!(response.status, 409);
-    assert_eq!(response.body["detail"], "1 of 3 files uploaded");
+    assert_eq!(response.body["error"], "1 of 3 files uploaded");
 
     upload_all(&app, &created).await;
     let response = app.post(&complete, &token, manifest(&FILES)).await;
@@ -229,7 +229,7 @@ async fn updates_switch_folders_once_complete() {
     let response = app
         .post(&format!("{url}/complete"), &token, manifest(&files))
         .await;
-    assert_eq!(response.body["detail"], "1 of 3 files uploaded");
+    assert_eq!(response.body["error"], "1 of 3 files uploaded");
 
     for (path, content) in [files[0], files[2]] {
         assert_eq!(app.upload(&updated, path, content).await, 204);

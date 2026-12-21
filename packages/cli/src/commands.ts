@@ -254,7 +254,8 @@ export interface PublishFlags {
   update?: string;
   description?: string;
   message?: string;
-  expires?: string;
+  /** When the site goes offline, or null for never */
+  expires?: string | null;
 }
 
 const upload = async (
