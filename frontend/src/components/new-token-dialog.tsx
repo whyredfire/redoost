@@ -16,8 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api";
-import { loadToken } from "@/lib/session";
+import { signedInApi } from "@/lib/api";
 import { scopeDetails } from "@/lib/tokens";
 
 interface NewTokenDialogProps {
@@ -59,17 +58,11 @@ export const NewTokenDialog = (props: NewTokenDialogProps) => {
 
   const create = async (event: SubmitEvent) => {
     event.preventDefault();
-    const token = loadToken();
-
-    if (!token) {
-      return;
-    }
-
     setCreating(true);
     setError("");
 
     try {
-      const made = await api(token).createToken({
+      const made = await signedInApi().createToken({
         name: name(),
         scopes: chosen(),
         expires_at: expiresAt(),

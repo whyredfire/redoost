@@ -15,8 +15,8 @@ import { SiteSelection } from "@/components/site-selection";
 import { StorageUsage } from "@/components/storage-usage";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api";
-import { loadSignedIn, loadToken, useToken } from "@/lib/session";
+import { api, signedInApi } from "@/lib/api";
+import { loadSignedIn, useToken } from "@/lib/session";
 
 type Send = (batch: string[]) => Promise<object>;
 
@@ -120,16 +120,11 @@ const SitesPage = () => {
   };
 
   const deleteSelected = async () => {
-    const stored = loadToken();
-
-    if (!stored) {
-      throw new Error("Sign in again to delete these sites.");
-    }
-
+    const client = signedInApi();
     const slugs = selected().map((site) => site.slug);
 
     const failed = await inBatches(slugs, (batch) =>
-      api(stored).deleteDeployments(batch)
+      client.deleteDeployments(batch)
     );
 
     await router.invalidate();
@@ -145,18 +140,14 @@ const SitesPage = () => {
   };
 
   const switchSelected = async (enabled: boolean) => {
-    const stored = loadToken();
-
-    if (!stored) {
-      throw new Error("Sign in again to change these sites.");
-    }
+    const client = signedInApi();
 
     const slugs = selected()
       .filter((site) => site.enabled !== enabled)
       .map((site) => site.slug);
 
     const failed = await inBatches(slugs, (batch) =>
-      api(stored).changeDeployments(batch, enabled)
+      client.changeDeployments(batch, enabled)
     );
 
     await router.invalidate();

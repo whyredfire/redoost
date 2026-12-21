@@ -30,20 +30,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { UserAvatar } from "@/components/user-avatar";
-import { api } from "@/lib/api";
+import { api, signedInApi } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatDate, siteUrl } from "@/lib/format";
-import { loadSignedIn, loadToken } from "@/lib/session";
-
-const signedInApi = () => {
-  const token = loadToken();
-
-  if (!token) {
-    throw new Error("Sign in again to do this.");
-  }
-
-  return api(token);
-};
+import { loadSignedIn } from "@/lib/session";
 
 const gib = 1024 ** 3;
 

@@ -27,14 +27,9 @@ import { SitePreview } from "@/components/site-preview";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { VersionList } from "@/components/version-list";
-import { api } from "@/lib/api";
+import { api, signedInApi } from "@/lib/api";
 import { formatDate, formatTime, siteUrl } from "@/lib/format";
-import {
-  clearSession,
-  loadSession,
-  loadSignedIn,
-  loadToken,
-} from "@/lib/session";
+import { clearSession, loadSession, loadSignedIn } from "@/lib/session";
 import { usePageDrop, useUpload } from "@/lib/upload";
 
 const expiryNote = (site: Deployment) => {
@@ -158,46 +153,36 @@ const SitePage = () => {
     return current.slug;
   };
 
-  const change = async <T,>(run: (token: string) => Promise<T>) => {
-    const token = loadToken();
-
-    if (!token) {
-      return;
-    }
-
-    await run(token);
+  const change = async <T,>(
+    run: (client: ReturnType<typeof api>) => Promise<T>
+  ) => {
+    await run(signedInApi());
     await router.invalidate();
   };
 
   const describe = (description: string) =>
-    change((token) => api(token).changeDeployment(slug(), { description }));
+    change((client) => client.changeDeployment(slug(), { description }));
 
   const expire = (expires_at: string | null) =>
-    change((token) => api(token).changeDeployment(slug(), { expires_at }));
+    change((client) => client.changeDeployment(slug(), { expires_at }));
 
   const restore = (id: string) =>
-    change((token) => api(token).restoreVersion(slug(), id));
+    change((client) => client.restoreVersion(slug(), id));
 
   const describeVersionOf = (id: string, description: string) =>
-    change((token) => api(token).describeVersion(slug(), id, description));
+    change((client) => client.describeVersion(slug(), id, description));
 
   const removeVersion = (id: string) =>
-    change((token) => api(token).deleteVersion(slug(), id));
+    change((client) => client.deleteVersion(slug(), id));
 
-  const prune = () => change((token) => api(token).pruneVersions(slug()));
+  const prune = () => change((client) => client.pruneVersions(slug()));
 
   const toggle = async (enabled: boolean) => {
-    const token = loadToken();
-
-    if (!token) {
-      return;
-    }
-
     setSwitching(true);
     setSwitchError("");
 
     try {
-      await api(token).changeDeployment(slug(), { enabled });
+      await signedInApi().changeDeployment(slug(), { enabled });
       await router.invalidate();
     } catch (error) {
       setSwitchError(errorMessage(error));
@@ -207,14 +192,8 @@ const SitePage = () => {
   };
 
   const remove = async () => {
-    const token = loadToken();
-
-    if (!token) {
-      return;
-    }
-
     const removed = slug();
-    await api(token).deleteDeployment(removed);
+    await signedInApi().deleteDeployment(removed);
 
     if (loadSession()?.deployment.slug === removed) {
       clearSession();

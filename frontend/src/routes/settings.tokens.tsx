@@ -5,8 +5,8 @@ import { LoadError } from "@/components/load-error";
 import { NewTokenDialog } from "@/components/new-token-dialog";
 import { SettingsSection } from "@/components/settings-section";
 import { TokenList } from "@/components/token-list";
-import { api } from "@/lib/api";
-import { loadSignedIn, loadToken } from "@/lib/session";
+import { api, signedInApi } from "@/lib/api";
+import { loadSignedIn } from "@/lib/session";
 
 const TokenSettings = () => {
   const loaded = Route.useLoaderData();
@@ -14,13 +14,7 @@ const TokenSettings = () => {
   const router = useRouter();
 
   const revoke = async (id: string) => {
-    const token = loadToken();
-
-    if (!token) {
-      throw new Error("Sign in again to revoke this token.");
-    }
-
-    await api(token).revokeToken(id);
+    await signedInApi().revokeToken(id);
     await router.invalidate();
   };
 

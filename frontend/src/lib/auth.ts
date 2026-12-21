@@ -2,7 +2,7 @@ import { ApiError } from "@redoost/shared";
 import type { AuthConfig, Provider, SignedIn, User } from "@redoost/shared";
 import { createSignal } from "solid-js";
 
-import { api } from "./api";
+import { api, signedInApi } from "./api";
 import {
   clearSession,
   clearToken,
@@ -154,13 +154,7 @@ export const signOut = () => {
 };
 
 export const deleteAccount = async () => {
-  const token = loadToken();
-
-  if (!token) {
-    return;
-  }
-
-  await api(token).deleteMe();
+  await signedInApi().deleteMe();
   signOut();
 };
 

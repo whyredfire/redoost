@@ -7,8 +7,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { LoadError } from "@/components/load-error";
 import { SettingsSection } from "@/components/settings-section";
 import { StorageUsage } from "@/components/storage-usage";
-import { api } from "@/lib/api";
-import { loadSignedIn, loadToken } from "@/lib/session";
+import { api, signedInApi } from "@/lib/api";
+import { loadSignedIn } from "@/lib/session";
 
 const SiteUsage = (props: {
   site: Deployment;
@@ -68,13 +68,7 @@ const StorageSettings = () => {
   const router = useRouter();
 
   const prune = async (slug: string) => {
-    const token = loadToken();
-
-    if (!token) {
-      throw new Error("Sign in again to delete versions.");
-    }
-
-    await api(token).pruneVersions(slug);
+    await signedInApi().pruneVersions(slug);
     await router.invalidate();
   };
 
