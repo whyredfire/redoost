@@ -24,7 +24,8 @@
 //! ```
 //!
 //! In the compose stack, `docker compose exec -e REDOOST_S3_PUBLIC_ENDPOINT=http://garage:3900 api cargo test`
-//! uses its Postgres and Garage; uploads go straight to Garage rather than through the gateway.
+//! uses its Postgres and Garage, in the redoost_test database and redoost-test bucket, so
+//! the dev sites are left alone; uploads go straight to Garage rather than through the gateway.
 #![allow(dead_code)]
 
 use std::collections::HashMap;
@@ -69,6 +70,10 @@ pub async fn serial() -> MutexGuard<'static, ()> {
     };
     // Tests never touch the real database, and empty the one they're given
     set_env("REDOOST_DATABASE_URL", &database_url);
+    // Nor the real bucket, when they're given one of their own
+    if let Ok(bucket) = std::env::var("REDOOST_TEST_S3_BUCKET") {
+        set_env("REDOOST_S3_BUCKET", &bucket);
+    }
     // Real values from the environment take precedence, which points tests at Garage
     for (name, value) in [
         ("REDOOST_LOG_LEVEL", "INFO"),
@@ -160,6 +165,8 @@ impl TestApp {
         let mut settings = Settings::from_env().unwrap();
         // Emptied as the environment says, as a test may point the API elsewhere
         let s3 = Storage::new(&settings).client;
+        // Already there after the first test, which isn't an error worth stopping for
+        let _ = s3.create_bucket().bucket(&settings.s3_bucket).send().await;
         empty_bucket(&s3, &settings.s3_bucket).await;
         change(&mut settings);
         let db = empty_database(&settings).await;

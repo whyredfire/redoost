@@ -184,8 +184,10 @@ keeping the last 10 successful and failed runs (`cleanup.successfulJobsHistoryLi
 ## Checks
 
 Run from the repository root while the stack is up. Tests use the Postgres
-database in `REDOOST_TEST_DATABASE_URL`, which they empty first; in Compose,
-that's `redoost_test` on the `postgres` service. The public S3 endpoint is
+database in `REDOOST_TEST_DATABASE_URL` and the bucket in `REDOOST_TEST_S3_BUCKET`,
+which they empty first; in Compose, that's `redoost_test` on the `postgres` service
+and `redoost-test` in Garage, so your local sites survive a test run. Without
+`REDOOST_TEST_S3_BUCKET`, tests empty `REDOOST_S3_BUCKET`. The public S3 endpoint is
 overridden so upload tests can reach Garage from inside the container:
 
 ```sh

@@ -89,6 +89,8 @@ services:
     environment:
       REDOOST_DATABASE_URL: postgres://redoost:redoost@postgres/redoost
       REDOOST_TEST_DATABASE_URL: postgres://redoost:redoost@postgres/redoost_test
+      # The tests' own bucket, which they empty on every run
+      REDOOST_TEST_S3_BUCKET: redoost-test
     # Bind-mounted, as watch syncs keep host mtimes and cargo can skip late files,
     # until https://github.com/rust-lang/cargo/issues/14136 is stable
     volumes:
