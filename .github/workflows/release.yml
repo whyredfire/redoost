@@ -30,8 +30,8 @@ jobs:
           - image: redoost-api
             context: backend
           - image: redoost-frontend
-            context: .
-            file: frontend/Dockerfile
+            context: packages
+            file: packages/frontend/Dockerfile
     uses: docker/github-builder/.github/workflows/build.yml@v1
     permissions:
       contents: read
@@ -79,9 +79,9 @@ jobs:
           # Update version in chart/Chart.yaml
           yq -i '.version = strenv(VERSION) | .appVersion = strenv(VERSION)' chart/Chart.yaml
 
-          # Update version in cli/package.json and frontend/package.json; the API's comes from REDOOST_VERSION
-          yq -i '.version = strenv(VERSION)' cli/package.json
-          yq -i '.version = strenv(VERSION)' frontend/package.json
+          # Update version in the CLI's and frontend's package.json; the API's comes from REDOOST_VERSION
+          yq -i '.version = strenv(VERSION)' packages/cli/package.json
+          yq -i '.version = strenv(VERSION)' packages/frontend/package.json
 
       # yq drops blank lines, so only its changes are applied, as a patch
       # https://stackoverflow.com/questions/57627243/how-to-prevent-yq-removing-comments-and-empty-lines#comment115811480_57938189
@@ -100,12 +100,14 @@ jobs:
       # Trusted publishing needs npm 11.5.1 or later, newer than some Node 24 releases bundle
       - run: npm install -g npm@^11.5.1
       - run: bun install --frozen-lockfile
+        working-directory: packages
       - run: bun run --cwd cli build
+        working-directory: packages
 
       # Before tagging, so a failed publish leaves nothing to undo. No token: npmjs.com trusts
       # this repository's release.yml (Settings → Trusted publishing on the package)
       - name: Publish the CLI to npm
-        working-directory: cli
+        working-directory: packages/cli
         run: npm publish --access public
 
       # Commit subjects since the previous release, without automated commits

@@ -6,10 +6,10 @@ on:
       - main
     paths:
       - backend/**
-      - frontend/**
-      - shared/**
-      - package.json
-      - bun.lock
+      - packages/frontend/**
+      - packages/shared/**
+      - packages/package.json
+      - packages/bun.lock
       - .github/workflows/build.yml
       - .github/workflows/deploy.yml
       - "!**/*.md"
@@ -48,8 +48,8 @@ jobs:
           - image: redoost-api
             context: backend
           - image: redoost-frontend
-            context: .
-            file: frontend/Dockerfile
+            context: packages
+            file: packages/frontend/Dockerfile
     uses: docker/github-builder/.github/workflows/build.yml@v1
     permissions:
       contents: read

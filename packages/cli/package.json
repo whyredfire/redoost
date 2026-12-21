@@ -14,7 +14,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/whyredfire/redoost.git",
-    "directory": "cli"
+    "directory": "packages/cli"
   },
   "bin": {
     "redoost": "dist/redoost.js"

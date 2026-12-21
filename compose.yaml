@@ -113,34 +113,34 @@ services:
           path: ./backend/Cargo.lock
 
   frontend:
-    # From the repository root, for the workspace's lockfile and shared/
+    # From packages/, for the workspace's lockfile and shared/
     build:
-      context: .
+      context: ./packages
       dockerfile: frontend/Dockerfile.dev
     environment:
       REDOOST_SITES_ORIGIN: http://${REDOOST_SITES_DOMAIN}:8081
     develop:
       watch:
         - action: sync
-          path: ./frontend/src
+          path: ./packages/frontend/src
           target: /app/frontend/src
         - action: sync
-          path: ./frontend/styles
+          path: ./packages/frontend/styles
           target: /app/frontend/styles
         - action: sync
-          path: ./frontend/public
+          path: ./packages/frontend/public
           target: /app/frontend/public
         - action: sync
-          path: ./frontend/index.html
+          path: ./packages/frontend/index.html
           target: /app/frontend/index.html
         - action: sync
-          path: ./frontend/rsbuild.config.ts
+          path: ./packages/frontend/rsbuild.config.ts
           target: /app/frontend/rsbuild.config.ts
         - action: sync
-          path: ./shared/src
+          path: ./packages/shared/src
           target: /app/shared/src
         - action: rebuild
-          path: ./bun.lock
+          path: ./packages/bun.lock
 
   sites:
     image: nginx:1.31.11-alpine-slim@sha256:16e1ee2677b0d3bd86f318c5d92e53e77fd84ee60a51313f712b805367059865

@@ -28,7 +28,7 @@ and get a shareable address, with no build step.
 - **A command line too.** `npm install -g redoost` (or `npx redoost`, or
   `bunx redoost`) on Node.js 20 or later: `redoost login` signs in
   through a link you can open on any device, then `redoost publish ./dist`
-  publishes a folder. See [`cli/README.md`](cli/README.md).
+  publishes a folder. See [`packages/cli/README.md`](packages/cli/README.md).
 - **Works with AI agents.** `npx skills add whyredfire/redoost` installs the
   redoost skill, so agents like Claude Code, Codex, and Cursor can publish and
   manage sites for you.
@@ -59,7 +59,7 @@ flowchart LR
 Built with Rust (axum and sqlx) on Postgres; SolidJS, TanStack Router,
 Tailwind, and UI SDK, built with Rsbuild and Bun; [Garage](https://garagehq.deuxfleurs.fr) for storage; and
 Nginx for serving sites. The CLI is TypeScript, and shares its upload code with
-the dashboard through the Bun workspace's [`shared/`](shared) package.
+the dashboard through the Bun workspace's [`shared/`](packages/shared) package.
 
 ## Self-hosting on Kubernetes
 
@@ -145,9 +145,9 @@ The API's source is bind-mounted, so it recompiles and restarts with cargo-watch
 as you save; `docker compose watch` syncs the frontend's source, which reloads in
 place, and
 `Cargo.toml` and lockfile changes rebuild the image. The frontend image builds
-from the repository root, since it needs `shared/` and the root `bun.lock`. The
+from `packages/`, since it needs `shared/` and the workspace's `bun.lock`. The
 `Dockerfile.dev` images are for development only; `backend/Dockerfile` and
-`frontend/Dockerfile` build the production images.
+`packages/frontend/Dockerfile` build the production images.
 
 Locally, `REDOOST_DEV_SIGN_IN=true` from `.env.example` replaces the OIDC
 provider: the dashboard shows "Sign in as dev user", which signs you in as
@@ -168,11 +168,11 @@ On startup, the one-off `init` service enables the bucket's website endpoint
 and CORS, and `migrate` applies database migrations to the `postgres` service.
 See
 [`backend/README.md`](backend/README.md) and
-[`frontend/README.md`](frontend/README.md) for the API, migrations, and checks.
+[`packages/frontend/README.md`](packages/frontend/README.md) for the API, migrations, and checks.
 
-The frontend, the CLI, and `shared/` are one Bun workspace. `bun install` at
-the root installs them all, and `bun run check`, `bun run typecheck`, and
-`bun run test` check them all.
+The frontend, the CLI, and `shared/` are one Bun workspace in `packages/`,
+apart from the Rust backend. `bun install` there installs them all, and
+`bun run check`, `bun run typecheck`, and `bun run test` check them all.
 
 ## Configuration
 

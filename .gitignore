@@ -2,5 +2,5 @@
 target/
 backend/data/
 backend/*.db
-cli/dist/
+packages/cli/dist/
 node_modules/

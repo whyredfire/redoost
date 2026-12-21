@@ -4,13 +4,7 @@ on:
   pull_request:
     paths:
       - backend/**
-      - frontend/**
-      - shared/**
-      - cli/**
-      - package.json
-      - bun.lock
-      - oxlint.config.ts
-      - oxfmt.config.ts
+      - packages/**
       - .github/workflows/build.yml
       - "!**/*.md"
   workflow_call:
@@ -69,9 +63,12 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
-  # The TypeScript workspace: shared/, the frontend, and the CLI
+  # The TypeScript workspace in packages/: shared/, the frontend, and the CLI
   typescript:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2

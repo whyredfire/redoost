@@ -63,7 +63,7 @@ Every command takes `--json` to print its result as JSON, with progress on stder
 
 ## Development
 
-The CLI is TypeScript in the repository's Bun workspace, sharing the API client and site handling with the dashboard through `shared/`. From the repository root, `bun install`, then in `cli/`:
+The CLI is TypeScript in the repository's Bun workspace, sharing the API client and site handling with the dashboard through `shared/`. From `packages/`, `bun install`, then in `packages/cli/`:
 
 ```sh
 bun run typecheck
