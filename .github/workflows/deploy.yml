@@ -49,7 +49,7 @@ jobs:
             context: backend
           - image: redoost-frontend
             context: packages
-            file: packages/frontend/Dockerfile
+            file: frontend/Dockerfile
     uses: docker/github-builder/.github/workflows/build.yml@v1
     permissions:
       contents: read
