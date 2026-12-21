@@ -43,7 +43,7 @@ const LandingPage = () => {
   return (
     <Show
       when={upload.files.length === 0}
-      fallback={<Navigate to="/publish" />}
+      fallback={<Navigate to="/publish" replace />}
     >
       <div class="flex flex-1 flex-col">
         <Show when={upload.session && upload.stage !== "ready"}>

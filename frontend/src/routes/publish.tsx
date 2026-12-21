@@ -11,7 +11,7 @@ const PublishPage = () => {
   return (
     <Show
       when={upload.files.length > 0 || upload.live}
-      fallback={<Navigate to="/" />}
+      fallback={<Navigate to="/" replace />}
     >
       <Show when={upload.live} fallback={<PublishCard />}>
         <LiveSiteCard />
