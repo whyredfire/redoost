@@ -1,4 +1,4 @@
-import { Navigate, createFileRoute } from "@tanstack/solid-router";
+import { Link, Navigate, createFileRoute } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
 import { AddressPreview } from "@/components/address-preview";
@@ -11,14 +11,23 @@ import {
   HowItWorks,
 } from "@/components/landing-sections";
 import { SignInButton } from "@/components/sign-in-prompt";
+import { SiteList } from "@/components/site-list";
 import { TerminalSection } from "@/components/terminal-section";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inset } from "@/lib/layout";
-import { useToken } from "@/lib/session";
+import { loadSignedIn, useToken } from "@/lib/session";
 import { usePageDrop, useUpload } from "@/lib/upload";
 
 const LandingPage = () => {
   const upload = useUpload();
+  const loaded = Route.useLoaderData();
+
+  const recent = () =>
+    (loaded() ?? [])
+      .toSorted((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, 3);
+
   const token = useToken();
   const signedOut = () => !token();
 
@@ -66,8 +75,8 @@ const LandingPage = () => {
         </Show>
         <div
           class={cn(
-            "flex min-h-[calc(100svh-3.5rem)] flex-col",
-            signedOut() && "pb-14"
+            "flex flex-col",
+            signedOut() ? "min-h-[calc(100svh-3.5rem)] pb-14" : "min-h-[60svh]"
           )}
         >
           <div class="relative isolate flex flex-1 flex-col">
@@ -90,7 +99,11 @@ const LandingPage = () => {
               }
               hint="Publish a built site, a zip, or a single HTML file. No build step, no config, and it stays online until you take it down."
               actions={signedOut() ? <SignInButton /> : undefined}
-              footer={<AddressPreview class="mt-8 w-full max-w-lg" />}
+              footer={
+                signedOut() ? (
+                  <AddressPreview class="mt-8 w-full max-w-lg" />
+                ) : undefined
+              }
               dragging={dragging()}
               limits={upload.limits}
               error={upload.message}
@@ -108,6 +121,22 @@ const LandingPage = () => {
           <HowItWorks />
           <Features />
         </Show>
+        <Show when={!signedOut() && recent().length > 0}>
+          <section class={cn(inset, "space-y-4 border-t py-14")}>
+            <div class="flex items-baseline justify-between gap-4">
+              <h2 class="text-2xl font-semibold tracking-tight">
+                Recent sites
+              </h2>
+              <Link
+                to="/sites"
+                class="text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline"
+              >
+                All sites
+              </Link>
+            </div>
+            <SiteList sites={recent()} />
+          </section>
+        </Show>
         <TerminalSection />
         <Show when={signedOut()}>
           <Faq limits={upload.limits} />
@@ -118,5 +147,6 @@ const LandingPage = () => {
 };
 
 export const Route = createFileRoute("/")({
+  loader: () => loadSignedIn((token) => api(token).listDeployments()),
   component: LandingPage,
 });
