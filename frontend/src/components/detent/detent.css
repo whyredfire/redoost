@@ -25,16 +25,6 @@
   --color-surface-3: var(--surface-3);
   --color-plate: var(--plate);
   --color-quiet: var(--quiet);
-  --color-ai-1: var(--ai-ink-1);
-  --color-ai-2: var(--ai-ink-2);
-  --color-ai-3: var(--ai-ink-3);
-  --color-ai-4: var(--ai-ink-4);
-  --color-agents: var(--agents);
-  --color-data: var(--data);
-  --color-inputs: var(--inputs);
-  --color-feedback: var(--feedback);
-  --color-essentials: var(--essentials);
-  --color-marketing: var(--marketing);
   --color-dt-accent: var(--dt-accent);
   --color-dt-card: var(--dt-card);
 
@@ -132,27 +122,11 @@
     var(--muted-foreground, #52525b)
   );
   --ink-3: var(--muted-foreground, #6e6e76);
-  --ai-1: #3ec6ff;
-  --ai-2: #6a7bff;
-  --ai-3: #c46bff;
-  --ai-4: #ff7a9c;
-  --ai-5: #ffc86b;
-  --ai-ink-1: #0a72bf;
-  --ai-ink-2: #4f5bea;
-  --ai-ink-3: #9b45d8;
-  --ai-ink-4: #c43563;
-  --ai-halo: 0.32;
   --quiet: color-mix(
     in oklch,
     var(--muted-foreground, #8e8e93) 72%,
     var(--background, transparent)
   );
-  --agents: #5b4fe0;
-  --data: #135fc8;
-  --inputs: #127541;
-  --feedback: #a8530b;
-  --essentials: #0e6f73;
-  --marketing: #b4236e;
   --danger: var(--destructive, #e5484d);
   --ok: #30a46c;
   --warn: #f5a524;
@@ -215,22 +189,6 @@
     var(--muted-foreground, #7c7c82) 72%,
     var(--background, transparent)
   );
-  --ai-1: #3ec6ff;
-  --ai-2: #6a7bff;
-  --ai-3: #c46bff;
-  --ai-4: #ff7a9c;
-  --ai-5: #ffc86b;
-  --ai-ink-1: #6cc8ff;
-  --ai-ink-2: #9aa3ff;
-  --ai-ink-3: #d29bff;
-  --ai-ink-4: #ff8fb1;
-  --ai-halo: 0.5;
-  --agents: #a49bff;
-  --data: #6ea8ff;
-  --inputs: #4fcf8a;
-  --feedback: #ffad5c;
-  --essentials: #4fd2d2;
-  --marketing: #ff7ab8;
   --danger: var(--destructive, #ff6166);
   --ok: #45d483;
   --warn: #f5a524;
@@ -381,25 +339,6 @@
 }
 .pro-app ::selection {
   background: color-mix(in oklch, var(--dt-accent) 22%, transparent);
-}
-.pro-app {
-  --ai-1: color-mix(in oklch, var(--dt-accent) 52%, white);
-  --ai-2: var(--dt-accent);
-  --ai-3: color-mix(in oklch, var(--dt-accent) 78%, white);
-  --ai-4: color-mix(in oklch, var(--dt-accent) 34%, white);
-  --ai-5: color-mix(in oklch, var(--dt-accent) 16%, white);
-  --ai-ink-1: var(--dt-accent-ink);
-  --ai-ink-2: var(--dt-accent);
-  --ai-ink-3: color-mix(in oklch, var(--dt-accent) 66%, white);
-  --ai-ink-4: var(--dt-accent-ink);
-  --ai-halo: 0.2;
-}
-:is(.dark, [data-theme="dark"]) .pro-app,
-.pro-app:is(.dark, [data-theme="dark"]) {
-  --ai-halo: 0.34;
-}
-:is(.dark, [data-theme="dark"]) [data-theme="light"] .pro-app {
-  --ai-halo: 0.2;
 }
 .lit {
   box-shadow:
@@ -592,142 +531,6 @@
   background: var(--surface) !important;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-}
-
-@property --ai-turn {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-@keyframes ai-turn {
-  to {
-    --ai-turn: 360deg;
-  }
-}
-@keyframes ai-breathe {
-  50% {
-    opacity: calc(var(--ai-halo) * 0.65);
-  }
-}
-.ai-ring {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  padding: 1.5px;
-  background:
-    conic-gradient(
-      from var(--ai-turn),
-      transparent 0deg 170deg,
-      var(--ai-1) 220deg,
-      var(--ai-2) 265deg,
-      var(--ai-3) 305deg,
-      var(--ai-4) 340deg,
-      transparent 360deg
-    ),
-    conic-gradient(
-      from calc(0deg - var(--ai-turn)),
-      color-mix(in oklch, var(--ai-1) 40%, transparent),
-      color-mix(in oklch, var(--ai-3) 40%, transparent),
-      color-mix(in oklch, var(--ai-5) 40%, transparent),
-      color-mix(in oklch, var(--ai-1) 40%, transparent)
-    );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-  animation: ai-turn 2.8s linear infinite;
-}
-.ai-halo {
-  position: absolute;
-  inset: 2px;
-  pointer-events: none;
-  background: conic-gradient(
-    from 200deg,
-    var(--ai-1),
-    var(--ai-2),
-    var(--ai-3),
-    var(--ai-4),
-    var(--ai-5),
-    var(--ai-1)
-  );
-  filter: blur(22px);
-  opacity: var(--ai-halo);
-  will-change: opacity;
-  animation: ai-breathe 3.2s ease-in-out infinite;
-}
-@keyframes ai-flow {
-  to {
-    background-position: -200% 0;
-  }
-}
-.ai-text {
-  background: linear-gradient(
-      90deg,
-      var(--ai-ink-1),
-      var(--ai-ink-2),
-      var(--ai-ink-3),
-      var(--ai-ink-4),
-      var(--ai-ink-1)
-    )
-    0 0 / 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: ai-flow 2.6s linear infinite;
-}
-@keyframes ai-warm {
-  from {
-    color: var(--ai-word, var(--ai-ink-2));
-  }
-}
-.ai-warm {
-  animation: ai-warm 1100ms cubic-bezier(0.4, 0, 0.6, 1) both;
-}
-.word-in.ai-warm {
-  animation:
-    word-in 600ms cubic-bezier(0.2, 0.9, 0.25, 1) both,
-    ai-warm 1100ms cubic-bezier(0.4, 0, 0.6, 1) both;
-}
-.ai-ring.ai-quiet {
-  background: conic-gradient(
-    from var(--ai-turn),
-    transparent 0deg 190deg,
-    color-mix(in oklch, var(--ink) 34%, transparent) 300deg,
-    transparent 360deg
-  );
-}
-.ai-text.ai-quiet {
-  background: linear-gradient(
-      90deg,
-      var(--ink-3) 0%,
-      var(--ink-3) 35%,
-      var(--ink) 50%,
-      var(--ink-3) 65%,
-      var(--ink-3) 100%
-    )
-    0 0 / 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: sheen 1.8s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ai-ring,
-  .ai-halo,
-  .ai-text {
-    animation: none;
-  }
-  .ai-text.ai-quiet {
-    animation: none;
-    color: var(--ink-3);
-  }
-  .ai-warm,
-  .word-in.ai-warm {
-    animation: none;
-  }
 }
 
 @keyframes bloom {

@@ -4,16 +4,16 @@ import type { Accessor } from "solid-js";
 import { Choice } from "@/components/choice";
 import { Input } from "@/components/ui/input";
 
-export const presets = [
-  ["never", "Never", "until you take it down"],
-  ["1", "In a day", "for a day"],
-  ["7", "In a week", "for a week"],
-  ["30", "In 30 days", "for 30 days"],
-  ["90", "In 90 days", "for 90 days"],
-  ["date", "On a date", "until a date"],
+const presets = [
+  ["never", "Never"],
+  ["1", "In a day"],
+  ["7", "In a week"],
+  ["30", "In 30 days"],
+  ["90", "In 90 days"],
+  ["date", "On a date"],
 ] as const;
 
-export type Preset = (typeof presets)[number][0];
+type Preset = (typeof presets)[number][0];
 
 const inDays = (days: string) => {
   const date = new Date();
@@ -43,7 +43,7 @@ interface ExpiryProps {
   disabled?: boolean;
 }
 
-export const useExpiry = (
+const useExpiry = (
   value: Accessor<string | null>,
   onChange: (value: string | null) => void
 ) => {
@@ -64,7 +64,7 @@ export const useExpiry = (
   return [preset, choose] as const;
 };
 
-export const ExpiryDate = (props: ExpiryProps) => (
+const ExpiryDate = (props: ExpiryProps) => (
   <Input
     type="date"
     aria-label="Last day online"
@@ -89,7 +89,7 @@ export const ExpirySelect = (props: ExpiryProps & { label?: string }) => {
     <div class="space-y-2">
       <Choice
         label={props.label ?? "Expires"}
-        options={presets.map(([key, text]) => [key, text] as const)}
+        options={presets}
         value={preset()}
         onChange={choose}
         disabled={props.disabled ?? false}
