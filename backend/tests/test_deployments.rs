@@ -1186,6 +1186,82 @@ async fn deleting_a_version_while_an_update_completes() {
     assert_eq!(usage(&app, &token).await, 4);
 }
 
+/// An update whose files are uploaded, and a transaction holding the site's row.
+async fn completing<'a>(
+    app: &'a TestApp,
+    site: &Site,
+) -> (String, sqlx::Transaction<'a, sqlx::Postgres>) {
+    let updated = update(app, site, &["index.html", "b.html"]).await;
+    assert_eq!(updated.status, 200);
+    upload_all(app, &updated.body).await;
+    let mut transaction = app.db.begin().await.unwrap();
+    sqlx::query("SELECT slug FROM deployment WHERE slug = $1 FOR UPDATE")
+        .bind(site.slug())
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    (folder_of(&updated.body), transaction)
+}
+
+/// Switches the site to its pending folder the way a completion does, once another
+/// request waits for the row.
+async fn complete_by_hand(
+    app: &TestApp,
+    mut transaction: sqlx::Transaction<'_, sqlx::Postgres>,
+    slug: &str,
+) {
+    wait_for_a_lock(app).await;
+    sqlx::query(
+        "UPDATE deployment SET folder = pending_folder, pending_folder = NULL, pending_size = 0,
+         pending_digest = NULL WHERE slug = $1",
+    )
+    .bind(slug)
+    .execute(&mut *transaction)
+    .await
+    .unwrap();
+    transaction.commit().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changing_a_site_while_an_update_completes() {
+    let app = TestApp::start().await;
+    let token = app.new_token().await;
+    let site = published(&app, &token, &["index.html"]).await;
+    let (folder, transaction) = completing(&app, &site).await;
+
+    let (response, ()) = tokio::join!(
+        describe(&app, &site, "Docs"),
+        complete_by_hand(&app, transaction, site.slug())
+    );
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["description"], "Docs");
+    assert_eq!(
+        resolve(&app, site.slug()).await.header("x-site-root"),
+        root(&folder)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelling_while_an_update_completes() {
+    let app = TestApp::start().await;
+    let token = app.new_token().await;
+    let site = published(&app, &token, &["index.html"]).await;
+    let (folder, transaction) = completing(&app, &site).await;
+
+    let (response, ()) = tokio::join!(
+        cancel(&app, &site),
+        complete_by_hand(&app, transaction, site.slug())
+    );
+
+    assert_eq!(response.status, 204);
+    assert!(!app.keys(&folder).await.is_empty());
+    assert_eq!(
+        resolve(&app, site.slug()).await.header("x-site-root"),
+        root(&folder)
+    );
+}
+
 /// Deletes a version the way the API does, in a transaction that already holds the
 /// site's row, once another request waits for it.
 async fn delete_version_by_hand(

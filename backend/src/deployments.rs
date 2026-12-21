@@ -90,11 +90,12 @@ async fn owned_deployment(db: &mut PgConnection, slug: &str, user: &User) -> Api
 }
 
 /// Reads the site again, holding its row until the transaction ends.
-async fn lock_deployment(db: &mut PgConnection, slug: &str) -> sqlx::Result<Deployment> {
+async fn lock_deployment(db: &mut PgConnection, slug: &str) -> ApiResult<Deployment> {
     sqlx::query_as("SELECT * FROM deployment WHERE slug = $1 FOR UPDATE")
         .bind(slug)
-        .fetch_one(db)
-        .await
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Deployment not found"))
 }
 
 async fn insert_deployment(db: &mut PgConnection, deployment: &Deployment) -> sqlx::Result<()> {
@@ -421,20 +422,23 @@ async fn change_deployment(
 ) -> ApiResult<Json<Deployment>> {
     principal.needs(Scope::Manage)?;
     let mut db = state.db.acquire().await?;
-    let mut deployment = owned_deployment(&mut db, &slug, &principal.user).await?;
+    owned_deployment(&mut db, &slug, &principal.user).await?;
     let mut change: DeploymentChange = parse_body(&body)?;
     change.validate()?;
-    if let Some(enabled) = change.enabled {
-        deployment.enabled = enabled;
-    }
-    if let Some(description) = change.description {
-        deployment.description = description;
-    }
-    // Null clears it, unlike the others, so only a missing one is left alone
-    if let Some(expires_at) = change.expires_at {
-        deployment.expires_at = expires_at;
-    }
-    save_deployment(&mut db, &deployment).await?;
+    // Only the fields it changes, so a completion committing meanwhile isn't undone;
+    // a null expiry clears it, so only a missing one is left alone
+    let deployment = sqlx::query_as(
+        "UPDATE deployment SET enabled = coalesce($2, enabled), description = coalesce($3, description),
+             expires_at = CASE WHEN $4 THEN $5 ELSE expires_at END
+         WHERE slug = $1 RETURNING *",
+    )
+    .bind(&slug)
+    .bind(change.enabled)
+    .bind(change.description)
+    .bind(change.expires_at.is_some())
+    .bind(change.expires_at.flatten())
+    .fetch_one(&mut *db)
+    .await?;
     Ok(Json(deployment))
 }
 
@@ -956,7 +960,9 @@ async fn cancel_upload(
 ) -> ApiResult<StatusCode> {
     principal.needs(Scope::Publish)?;
     let mut tx = state.db.begin().await?;
-    let mut deployment = owned_deployment(&mut tx, &slug, &principal.user).await?;
+    owned_deployment(&mut tx, &slug, &principal.user).await?;
+    // Locked, so a completion either commits first and leaves nothing to cancel, or waits
+    let mut deployment = lock_deployment(&mut tx, &slug).await?;
     if let Some(pending_folder) = &deployment.pending_folder
         && Some(pending_folder) != deployment.folder.as_ref()
     {
