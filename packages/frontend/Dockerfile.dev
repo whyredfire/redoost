@@ -7,7 +7,7 @@ COPY package.json bun.lock ./
 COPY shared/package.json shared/
 COPY frontend/package.json frontend/
 COPY cli/package.json cli/
-# Everything, so the root's tsc and ultracite run here too. --ignore-scripts skips the
+# Everything, so the workspace's bun check and ultracite run here too. --ignore-scripts skips the
 # prepare script, which installs git hooks and needs git
 RUN bun install --frozen-lockfile --ignore-scripts
 

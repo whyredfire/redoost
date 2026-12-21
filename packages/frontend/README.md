@@ -9,7 +9,7 @@ The base URL for published site links comes from `/config.json` at runtime, so b
 ## Checks
 
 ```sh
-docker compose exec frontend bunx tsc --noEmit
+docker compose exec frontend bun check
 docker compose exec frontend bun run build
 ```
 

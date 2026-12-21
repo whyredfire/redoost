@@ -26,7 +26,7 @@
   "scripts": {
     "build": "bun build src/main.ts --target=node --minify --outfile dist/redoost.js",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@redoost/shared": "workspace:*",
