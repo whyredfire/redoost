@@ -20,7 +20,7 @@ use crate::models::{
     Deployment, DeploymentChange, DeploymentState, Manifest, ManifestFile, Scope, SitesChange,
     StoredObject, User, Version, VersionChange, VersionInfo, is_slug, new_slug, now,
 };
-use crate::storage::{Storage, UploadPolicy, new_folder, sign_uploads};
+use crate::storage::{UploadPolicy, new_folder, sign_uploads};
 
 // Nginx caches which folder a site serves for a few seconds, and keeps serving it
 // while the API is unreachable, so the previous one stays a while before it's deleted
@@ -501,31 +501,48 @@ async fn set_retired_at(
 }
 
 /// Deletes a version, waiting out Nginx's cache if it was served just now.
+/// Drops a version and queues its folder, returning it when it's due now, for
+/// `delete_discarded` once the caller commits; otherwise cleanup deletes it once
+/// Nginx's cache has moved on.
 async fn discard_version(
     db: &mut PgConnection,
-    storage: &Storage,
     deployment: &mut Deployment,
     version: &Version,
     now: DateTime<Utc>,
-) -> anyhow::Result<()> {
-    match version.retired_at {
-        Some(retired_at) if retired_at > now - RETIRE_AFTER => {
-            sqlx::query("INSERT INTO discarded_folder (folder, owner_id, size, delete_after) VALUES ($1, $2, 0, $3)")
-                .bind(&version.folder)
-                .bind(&deployment.owner_id)
-                .bind(retired_at + RETIRE_AFTER)
-                .execute(&mut *db)
-                .await?;
-        }
-        _ => storage.delete_folder(&version.folder).await?,
-    }
+) -> sqlx::Result<Option<String>> {
+    let delete_after = version
+        .retired_at
+        .map_or(now, |retired_at| (retired_at + RETIRE_AFTER).max(now));
+    sqlx::query(
+        "INSERT INTO discarded_folder (folder, owner_id, size, delete_after) VALUES ($1, $2, 0, $3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&version.folder)
+    .bind(&deployment.owner_id)
+    .bind(delete_after)
+    .execute(&mut *db)
+    .await?;
     sqlx::query("DELETE FROM version WHERE folder = $1")
         .bind(&version.folder)
         .execute(db)
         .await?;
     deployment.storage_size -= version.size;
     deployment.version_count -= 1;
-    Ok(())
+    Ok((delete_after <= now).then(|| version.folder.clone()))
+}
+
+/// Deletes discarded folders after their rows are committed, so storage is never
+/// waited on while holding a row; any that fail stay queued for cleanup.
+async fn delete_discarded(state: &AppState, folders: &[String]) {
+    for folder in folders {
+        if state.storage.delete_folder(folder).await.is_ok() {
+            // Cleanup retries a row this leaves, finding nothing left to delete
+            let _ = sqlx::query("DELETE FROM discarded_folder WHERE folder = $1")
+                .bind(folder)
+                .execute(&state.db)
+                .await;
+        }
+    }
 }
 
 /// The site's versions, newest first.
@@ -536,20 +553,21 @@ async fn site_versions(db: &mut PgConnection, slug: &str) -> sqlx::Result<Vec<Ve
         .await
 }
 
-/// Drops the oldest versions beyond what each site keeps.
+/// Drops the oldest versions beyond what each site keeps, returning the folders due now.
 async fn trim_versions(
     db: &mut PgConnection,
-    state: &AppState,
+    settings: &Settings,
     deployment: &mut Deployment,
     now: DateTime<Utc>,
-) -> anyhow::Result<()> {
+) -> sqlx::Result<Vec<String>> {
+    let mut due = Vec::new();
     let versions = site_versions(db, &deployment.slug).await?;
-    for version in versions.iter().skip(state.settings.kept_versions) {
+    for version in versions.iter().skip(settings.kept_versions) {
         if Some(&version.folder) != deployment.folder.as_ref() {
-            discard_version(db, &state.storage, deployment, version, now).await?;
+            due.extend(discard_version(db, deployment, version, now).await?);
         }
     }
-    Ok(())
+    Ok(due)
 }
 
 #[derive(Serialize)]
@@ -673,8 +691,10 @@ async fn complete_deployment(
 ) -> ApiResult<Json<Deployment>> {
     principal.needs(Scope::Publish)?;
     let settings = &state.settings;
-    let mut tx = state.db.begin().await?;
-    let deployment = owned_deployment(&mut tx, &slug, &principal.user).await?;
+    // A plain connection for the reads, given back before the storage work, so slow
+    // storage never holds the pool; the transaction starts once the files are in place
+    let mut db = state.db.acquire().await?;
+    let deployment = owned_deployment(&mut db, &slug, &principal.user).await?;
     let mut manifest: Manifest = parse_body(&body)?;
     manifest.validate(settings)?;
     let now = now();
@@ -685,7 +705,7 @@ async fn complete_deployment(
             if let (DeploymentState::Ready, Some(served_folder)) =
                 (deployment.state, &deployment.folder)
             {
-                let served = served_files(&mut tx, served_folder).await?;
+                let served = served_files(&mut db, served_folder).await?;
                 if served.len() == manifest.files.len()
                     && manifest
                         .files
@@ -706,13 +726,14 @@ async fn complete_deployment(
         ));
     }
 
-    let uploaded = state.storage.read_objects(&folder).await?;
     let served = match &deployment.folder {
         Some(served_folder) if *served_folder != folder => {
-            served_files(&mut tx, served_folder).await?
+            served_files(&mut db, served_folder).await?
         }
         _ => BTreeMap::new(),
     };
+    drop(db);
+    let uploaded = state.storage.read_objects(&folder).await?;
     // Files the update didn't change come from the version being served
     let copied: Vec<String> = manifest
         .files
@@ -762,6 +783,7 @@ async fn complete_deployment(
         Some(replaced) if *replaced != folder => deployment.storage_size + total_size,
         _ => total_size,
     };
+    let mut tx = state.db.begin().await?;
     let trimmed = trimmed_size(&mut tx, settings, &slug).await?;
     check_quota(
         &mut tx,
@@ -842,9 +864,10 @@ async fn complete_deployment(
     }
     // Frees the site for its next update
     deployment.locked_until = now;
-    trim_versions(&mut tx, &state, &mut deployment, now).await?;
+    let due = trim_versions(&mut tx, settings, &mut deployment, now).await?;
     save_deployment(&mut tx, &deployment).await?;
     tx.commit().await?;
+    delete_discarded(&state, &due).await;
     Ok(Json(deployment))
 }
 
@@ -950,9 +973,10 @@ async fn delete_version(
             "The version being served can't be deleted",
         ));
     }
-    discard_version(&mut tx, &state.storage, &mut deployment, &version, now()).await?;
+    let due = discard_version(&mut tx, &mut deployment, &version, now()).await?;
     save_deployment(&mut tx, &deployment).await?;
     tx.commit().await?;
+    delete_discarded(&state, &Vec::from_iter(due)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -968,13 +992,15 @@ async fn prune_versions(
     let now = now();
     // Locked, like deleting one version
     let mut deployment = lock_deployment(&mut tx, &slug).await?;
+    let mut due = Vec::new();
     for version in site_versions(&mut tx, &slug).await? {
         if Some(&version.folder) != deployment.folder.as_ref() {
-            discard_version(&mut tx, &state.storage, &mut deployment, &version, now).await?;
+            due.extend(discard_version(&mut tx, &mut deployment, &version, now).await?);
         }
     }
     save_deployment(&mut tx, &deployment).await?;
     tx.commit().await?;
+    delete_discarded(&state, &due).await;
     Ok(Json(deployment))
 }
 
@@ -989,11 +1015,10 @@ async fn cancel_upload(
     owned_deployment(&mut tx, &slug, &principal.user).await?;
     // Locked, so a completion either commits first and leaves nothing to cancel, or waits
     let mut deployment = lock_deployment(&mut tx, &slug).await?;
-    if let Some(pending_folder) = &deployment.pending_folder
-        && Some(pending_folder) != deployment.folder.as_ref()
-    {
-        state.storage.delete_folder(pending_folder).await?;
-    }
+    let cancelled = deployment
+        .pending_folder
+        .clone()
+        .filter(|pending_folder| Some(pending_folder) != deployment.folder.as_ref());
     // Its policies still work, so anything uploaded with them is deleted later
     discard_upload(&mut tx, &deployment).await?;
     deployment.pending_folder = None;
@@ -1002,28 +1027,31 @@ async fn cancel_upload(
     deployment.locked_until = now();
     save_deployment(&mut tx, &deployment).await?;
     tx.commit().await?;
+    // What's there now goes right away; its queued row stays for what comes later
+    if let Some(cancelled) = cancelled {
+        let _ = state.storage.delete_folder(&cancelled).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Deletes sites and their files; the caller commits.
-pub async fn remove_sites(
-    db: &mut PgConnection,
-    storage: &Storage,
-    deployments: &[Deployment],
-) -> anyhow::Result<()> {
+pub async fn remove_sites(state: &AppState, deployments: &[Deployment]) -> anyhow::Result<()> {
     let slugs: Vec<String> = deployments
         .iter()
         .map(|deployment| deployment.slug.clone())
         .collect();
-    // Files go first, so a failed delete leaves the deployments in place to retry
-    storage.delete_sites(&slugs).await?;
+    // Files go first, outside any transaction, so a failed delete leaves the
+    // deployments in place to retry without holding a connection meanwhile
+    state.storage.delete_sites(&slugs).await?;
+    let mut tx = state.db.begin().await?;
     for deployment in deployments {
-        discard_upload(db, deployment).await?;
+        discard_upload(&mut tx, deployment).await?;
         sqlx::query("DELETE FROM deployment WHERE slug = $1")
             .bind(&deployment.slug)
-            .execute(&mut *db)
+            .execute(&mut *tx)
             .await?;
     }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -1102,10 +1130,8 @@ async fn delete_deployments(
 ) -> ApiResult<Json<Value>> {
     principal.needs(Scope::Manage)?;
     let slugs = bulk_slugs(query.as_deref())?;
-    let mut tx = state.db.begin().await?;
-    let deployments = owned_sites(&mut tx, &principal.user, &slugs).await?;
-    remove_sites(&mut tx, &state.storage, &deployments).await?;
-    tx.commit().await?;
+    let deployments = owned_sites(&mut *state.db.acquire().await?, &principal.user, &slugs).await?;
+    remove_sites(&state, &deployments).await?;
     let deleted: Vec<String> = deployments
         .into_iter()
         .map(|deployment| deployment.slug)
@@ -1119,10 +1145,9 @@ async fn delete_deployment(
     Path(slug): Path<String>,
 ) -> ApiResult<StatusCode> {
     principal.needs(Scope::Manage)?;
-    let mut tx = state.db.begin().await?;
-    let deployment = owned_deployment(&mut tx, &slug, &principal.user).await?;
-    remove_sites(&mut tx, &state.storage, &[deployment]).await?;
-    tx.commit().await?;
+    let deployment =
+        owned_deployment(&mut *state.db.acquire().await?, &slug, &principal.user).await?;
+    remove_sites(&state, &[deployment]).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

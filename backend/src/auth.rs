@@ -267,13 +267,14 @@ async fn delete_user(State(state): State<AppState>, principal: Principal) -> Api
 
 /// Deletes the user with all their sites.
 pub async fn delete_account(state: &AppState, user_id: &str) -> ApiResult<()> {
-    let mut tx = state.db.begin().await?;
     let slugs: Vec<String> = sqlx::query_scalar("SELECT slug FROM deployment WHERE owner_id = $1")
         .bind(user_id)
-        .fetch_all(&mut *tx)
+        .fetch_all(&state.db)
         .await?;
-    // Files go first, so a failed delete leaves the account in place to retry
+    // Files go first, outside the transaction, so a failed delete leaves the account
+    // in place to retry without holding a connection meanwhile
     state.storage.delete_sites(&slugs).await?;
+    let mut tx = state.db.begin().await?;
     sqlx::query("DELETE FROM deployment WHERE owner_id = $1")
         .bind(user_id)
         .execute(&mut *tx)

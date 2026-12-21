@@ -1150,6 +1150,12 @@ async fn deleting_a_version() {
             .await
             .is_empty()
     );
+    // Deleted once the request committed, so nothing is left for cleanup
+    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM discarded_folder")
+        .fetch_one(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(queued, 0);
     let listed = app.get(&format!("{url}/versions"), &token).await.body;
     assert_eq!(listed, json!([current]));
     assert_eq!(usage(&app, &token).await, 2);

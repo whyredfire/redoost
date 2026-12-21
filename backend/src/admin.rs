@@ -238,12 +238,10 @@ async fn delete_site(
     Path(slug): Path<String>,
 ) -> ApiResult<StatusCode> {
     principal.admin(&state.settings)?;
-    let mut tx = state.db.begin().await?;
-    let deployment = find_deployment(&mut tx, &slug)
+    let deployment = find_deployment(&mut *state.db.acquire().await?, &slug)
         .await?
         .ok_or_else(site_not_found)?;
-    remove_sites(&mut tx, &state.storage, &[deployment]).await?;
-    tx.commit().await?;
+    remove_sites(&state, &[deployment]).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
