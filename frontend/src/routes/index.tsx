@@ -16,8 +16,9 @@ import { TerminalSection } from "@/components/terminal-section";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { inset } from "@/lib/layout";
+import { usePageDrop } from "@/lib/page-drop";
 import { loadSignedIn, useToken } from "@/lib/session";
-import { usePageDrop, useUpload } from "@/lib/upload";
+import { useUpload } from "@/lib/upload";
 
 const LandingPage = () => {
   const upload = useUpload();

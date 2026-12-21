@@ -28,8 +28,9 @@ import {
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/format";
+import { usePageDrop } from "@/lib/page-drop";
 import { loadToken } from "@/lib/session";
-import { usePageDrop, useUpload } from "@/lib/upload";
+import { useUpload } from "@/lib/upload";
 import type { Stage } from "@/lib/upload";
 
 const statusText: Partial<Record<Stage, string>> = {

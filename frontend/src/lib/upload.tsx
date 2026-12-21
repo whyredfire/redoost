@@ -21,17 +21,16 @@ import {
   createContext,
   createEffect,
   createMemo,
-  createSignal,
+  createStore,
+  merge,
   onSettled,
   useContext,
 } from "solid-js";
-import type { Accessor } from "solid-js";
 
 import { api } from "./api";
 import { publishToken } from "./auth";
 import { clearSession, loadSession, loadToken, saveSession } from "./session";
 import type { UploadSession } from "./session";
-import { droppedFiles } from "./site-files";
 import { postWithProgress } from "./upload-files";
 
 export type Stage =
@@ -52,15 +51,6 @@ const sameManifest = (a: ManifestFile[], b: ManifestFile[]) =>
       file.sha256 === b[i]?.sha256
   );
 
-const hasFiles = (event: DragEvent) =>
-  event.dataTransfer?.types.includes("Files") ?? false;
-
-const over = (event: DragEvent) => {
-  if (hasFiles(event)) {
-    event.preventDefault();
-  }
-};
-
 const batched = (update: () => void) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -77,58 +67,82 @@ const batched = (update: () => void) => {
   return { schedule, flush };
 };
 
+interface UploadState {
+  files: SiteFile[];
+  compressed: Record<string, UploadFile>;
+  session: UploadSession | null;
+  stage: Stage;
+  message: string;
+  target: string | null;
+  slug: string | null;
+  expiresAt: string | null;
+  lockedUntil: string | null;
+  storedFiles: StoredFile[] | null;
+  description: string | null;
+  note: string;
+  checks: SiteCheck[];
+  loaded: number;
+  uploaded: number;
+  uploadCount: number;
+  uploadSize: number;
+  limits: Limits | null;
+}
+
 const useUploadState = () => {
-  const [files, setFiles] = createSignal<SiteFile[]>([]);
-
-  const [compressed, setCompressed] = createSignal<Record<string, UploadFile>>(
-    {}
-  );
-
   const initialSession = loadSession();
 
-  const [session, setSession] = createSignal<UploadSession | null>(
-    initialSession
-  );
+  const [state, setState] = createStore<UploadState>({
+    files: [],
+    compressed: {},
+    session: initialSession,
+    stage: initialSession?.deployment.state === "ready" ? "ready" : "idle",
+    message: "",
+    target: null,
+    slug: null,
+    expiresAt: null,
+    lockedUntil: null,
+    storedFiles: null,
+    description: null,
+    note: "",
+    checks: [],
+    loaded: 0,
+    uploaded: 0,
+    uploadCount: 0,
+    uploadSize: 0,
+    limits: null,
+  });
 
-  const [stage, setStage] = createSignal<Stage>(
-    initialSession?.deployment.state === "ready" ? "ready" : "idle"
-  );
+  const set = <K extends keyof UploadState>(key: K, value: UploadState[K]) =>
+    setState((draft) => {
+      draft[key] = value;
+    });
 
-  const [message, setMessage] = createSignal("");
-  const [target, setTarget] = createSignal<string | null>(null);
-  const [slug, setSlug] = createSignal<string | null>(null);
-  const [expiresAt, setExpiresAt] = createSignal<string | null>(null);
-  const [lockedUntil, setLockedUntil] = createSignal<string | null>(null);
-  const [storedFiles, setStoredFiles] = createSignal<StoredFile[] | null>(null);
-  const [description, setDescription] = createSignal<string | null>(null);
-  const [note, setNote] = createSignal("");
-  const [checks, setChecks] = createSignal<SiteCheck[]>([]);
-  const [loaded, setLoaded] = createSignal(0);
-  const [uploaded, setUploaded] = createSignal(0);
-  const [uploadCount, setUploadCount] = createSignal(0);
-  const [uploadSize, setUploadSize] = createSignal(0);
-  const [limits, setLimits] = createSignal<Limits | null>(null);
   let controller: AbortController | null = null;
   let preparation: Promise<UploadFile[]> | null = null;
 
   const busy = createMemo(() =>
-    ["hashing", "creating", "uploading", "completing"].includes(stage())
+    ["hashing", "creating", "uploading", "completing"].includes(state.stage)
   );
 
-  const live = createMemo(() => stage() === "ready" && session() !== null);
-  const totalSize = () => files().reduce((sum, { file }) => sum + file.size, 0);
-  const compressedFiles = createMemo(() => Object.values(compressed()));
+  const live = createMemo(
+    () => state.stage === "ready" && state.session !== null
+  );
+
+  const totalSize = () =>
+    state.files.reduce((sum, { file }) => sum + file.size, 0);
+
+  const compressedFiles = createMemo(() => Object.values(state.compressed));
 
   const compressedSize = createMemo(() =>
-    compressedFiles().length === files().length
+    compressedFiles().length === state.files.length
       ? compressedFiles().reduce((sum, { file }) => sum + file.size, 0)
       : null
   );
 
   const diff = createMemo(() => {
-    const stored = storedFiles();
+    const stored = state.storedFiles;
 
-    return stored && siteChanges(files(), compressedFiles(), stored);
+    return stored && siteChanges(state.files, compressedFiles(), stored);
   });
 
   const unchanged = createMemo(() => {
@@ -143,72 +157,75 @@ const useUploadState = () => {
   });
 
   const percentage = createMemo(() =>
-    uploadSize() ? Math.round((loaded() / uploadSize()) * 100) : 0
+    state.uploadSize ? Math.round((state.loaded / state.uploadSize) * 100) : 0
   );
 
-  createEffect(target, (site) => {
-    const token = loadToken();
+  createEffect(
+    () => state.target,
+    (site) => {
+      const token = loadToken();
 
-    if (!site || !token) {
-      return;
+      if (!site || !token) {
+        return;
+      }
+
+      let current = true;
+      api(token)
+        .readFiles(site)
+        .then((stored) => current && set("storedFiles", stored))
+        .catch(() => null);
+      api(token)
+        .readDeployment(site)
+        .then((read) => current && set("description", read.description))
+        .catch(() => null);
+
+      return () => {
+        current = false;
+      };
     }
-
-    let current = true;
-    api(token)
-      .readFiles(site)
-      .then((stored) => current && setStoredFiles(stored))
-      .catch(() => null);
-    api(token)
-      .readDeployment(site)
-      .then((read) => current && setDescription(read.description))
-      .catch(() => null);
-
-    return () => {
-      current = false;
-    };
-  });
+  );
 
   onSettled(() => {
     api()
       .readLimits()
-      .then((read) => setLimits(read))
+      .then((read) => set("limits", read))
       .catch(() => null);
   });
 
   const forgetSite = () => {
     clearSession();
-    setSession(null);
-    setTarget(null);
-    setSlug(null);
-    setExpiresAt(null);
-    setStoredFiles(null);
-    setDescription(null);
-    setNote("");
+    set("session", null);
+    set("target", null);
+    set("slug", null);
+    set("expiresAt", null);
+    set("storedFiles", null);
+    set("description", null);
+    set("note", "");
   };
 
   const clearFiles = () => {
     preparation = null;
-    setFiles([]);
-    setCompressed({});
-    setMessage("");
-    setLockedUntil(null);
-    setChecks([]);
+    set("files", []);
+    set("compressed", {});
+    set("message", "");
+    set("lockedUntil", null);
+    set("checks", []);
   };
 
   const showError = (text: string) => {
     clearFiles();
-    setMessage(text);
+    set("message", text);
   };
 
   const rejected = (uploads: SiteFile[]) => {
-    const results = siteChecks(uploads, limits());
+    const results = siteChecks(uploads, state.limits);
 
     if (results.every(({ passed }) => passed)) {
       return false;
     }
 
     clearFiles();
-    setChecks(results);
+    set("checks", results);
 
     return true;
   };
@@ -225,7 +242,7 @@ const useUploadState = () => {
     }
 
     clearFiles();
-    setStage("idle");
+    set("stage", "idle");
 
     // WARNING: check limits before any file is read, so an oversized one can't fill the tab's memory
     if (rejected(selected)) {
@@ -233,7 +250,7 @@ const useUploadState = () => {
     }
 
     if (selected.some(({ path }) => path === "index.html")) {
-      setFiles(selected);
+      set("files", selected);
     }
 
     let batch: Record<string, UploadFile> = {};
@@ -243,7 +260,9 @@ const useUploadState = () => {
       batch = {};
 
       if (preparation === run) {
-        setCompressed((current) => ({ ...current, ...prepared }));
+        setState((draft) => {
+          Object.assign(draft.compressed, prepared);
+        });
       }
     });
 
@@ -269,7 +288,7 @@ const useUploadState = () => {
   const startOver = () => {
     controller?.abort();
     const token = loadToken();
-    const current = session();
+    const current = state.session;
 
     if (current && current.deployment.state !== "ready" && token) {
       api(token)
@@ -279,22 +298,22 @@ const useUploadState = () => {
 
     forgetSite();
     clearFiles();
-    setStage("idle");
+    set("stage", "idle");
   };
 
   const selectUpdate = (site: string, selected: SiteFile[]) => {
     startOver();
     void selectFiles(selected);
     // WARNING: keep this last, since selecting files resets a finished site's target
-    setTarget(site);
+    set("target", site);
   };
 
   const chooseTarget = (site: string | null) => {
-    setStoredFiles(null);
-    setDescription(null);
-    setTarget(site);
-    setMessage("");
-    setLockedUntil(null);
+    set("storedFiles", null);
+    set("description", null);
+    set("target", site);
+    set("message", "");
+    set("lockedUntil", null);
   };
 
   const prepareUpdate = async (
@@ -321,7 +340,7 @@ const useUploadState = () => {
         const current = await api(token).readDeployment(site);
 
         if (Date.parse(current.locked_until) > Date.now()) {
-          setLockedUntil(current.locked_until);
+          set("lockedUntil", current.locked_until);
         }
       }
 
@@ -331,7 +350,7 @@ const useUploadState = () => {
 
   const takeOver = async () => {
     const token = loadToken();
-    const site = target();
+    const site = state.target;
 
     if (!site || !token) {
       return;
@@ -340,7 +359,7 @@ const useUploadState = () => {
     try {
       await api(token).cancelUpload(site);
     } catch (error) {
-      setMessage(errorMessage(error));
+      set("message", errorMessage(error));
 
       return;
     }
@@ -355,9 +374,9 @@ const useUploadState = () => {
   const publish = async () => {
     const abort = new AbortController();
     controller = abort;
-    setMessage("");
-    setLockedUntil(null);
-    setStage("hashing");
+    set("message", "");
+    set("lockedUntil", null);
+    set("stage", "hashing");
 
     try {
       if (!preparation) {
@@ -367,7 +386,7 @@ const useUploadState = () => {
       const uploads = await preparation;
 
       if (rejected(uploads)) {
-        setStage("idle");
+        set("stage", "idle");
 
         return;
       }
@@ -375,12 +394,12 @@ const useUploadState = () => {
       const manifest = fileManifest(uploads);
       abort.signal.throwIfAborted();
 
-      let active = session();
+      let active = state.session;
 
       if (!active) {
-        setStage("creating");
+        set("stage", "creating");
         let deployment: DeploymentUploads;
-        const update = target();
+        const update = state.target;
 
         if (update) {
           deployment = await prepareUpdate(update, manifest, abort.signal);
@@ -391,16 +410,16 @@ const useUploadState = () => {
             deployment = await api(token).createDeployment(
               {
                 files: manifest,
-                slug: slug() ?? undefined,
-                description: description() ?? undefined,
-                version_description: note() || undefined,
-                expires_at: expiresAt() ?? undefined,
+                slug: state.slug ?? undefined,
+                description: state.description ?? undefined,
+                version_description: state.note || undefined,
+                expires_at: state.expiresAt ?? undefined,
               },
               abort.signal
             );
           } catch (error) {
             if (error instanceof ApiError && error.status === 409) {
-              setSlug(null);
+              set("slug", null);
             }
 
             throw error;
@@ -411,12 +430,12 @@ const useUploadState = () => {
           deployment,
           manifest,
           originalSize: totalSize(),
-          description: description() ?? undefined,
-          note: note() || undefined,
+          description: state.description ?? undefined,
+          note: state.note || undefined,
           target: update ?? undefined,
         };
         saveSession(active);
-        setSession(active);
+        set("session", active);
       } else if (Date.now() >= Date.parse(active.deployment.locked_until)) {
         throw new Error("The upload window has closed. Start over.");
       } else if (!sameManifest(manifest, active.manifest)) {
@@ -429,10 +448,11 @@ const useUploadState = () => {
       let done = 0;
 
       const { schedule, flush } = batched(() => {
-        setLoaded(
+        set(
+          "loaded",
           [...progress.values()].reduce((sum, bytes) => sum + bytes, 0)
         );
-        setUploaded(done);
+        set("uploaded", done);
       });
 
       const onProgress = (path: string, bytes: number, complete: boolean) => {
@@ -445,11 +465,14 @@ const useUploadState = () => {
         schedule();
       };
 
-      setLoaded(0);
-      setUploaded(0);
-      setUploadCount(pending.length);
-      setUploadSize(pending.reduce((sum, { file }) => sum + file.size, 0));
-      setStage("uploading");
+      set("loaded", 0);
+      set("uploaded", 0);
+      set("uploadCount", pending.length);
+      set(
+        "uploadSize",
+        pending.reduce((sum, { file }) => sum + file.size, 0)
+      );
+      set("stage", "uploading");
 
       try {
         await uploadFiles(active.deployment, pending, {
@@ -462,7 +485,7 @@ const useUploadState = () => {
         flush();
       }
 
-      setStage("completing");
+      set("stage", "completing");
       const token = publishToken();
 
       const result = await api(token).completeDeployment(
@@ -481,99 +504,59 @@ const useUploadState = () => {
       };
 
       saveSession(finished);
-      setSession(finished);
-      setStage("ready");
+      set("session", finished);
+      set("stage", "ready");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
-        setMessage("Upload cancelled.");
+        set("message", "Upload cancelled.");
       } else {
-        setMessage(errorMessage(error));
+        set("message", errorMessage(error));
       }
 
-      setStage("error");
+      set("stage", "error");
     } finally {
       controller = null;
     }
   };
 
-  return {
-    get files() {
-      return files();
+  return merge(
+    state,
+    {
+      get busy() {
+        return busy();
+      },
+      get live() {
+        return live();
+      },
+      get diff() {
+        return diff();
+      },
+      get unchanged() {
+        return unchanged();
+      },
+      get compressedSize() {
+        return compressedSize();
+      },
+      get percentage() {
+        return percentage();
+      },
     },
-    get compressed() {
-      return compressed();
-    },
-    get limits() {
-      return limits();
-    },
-    get session() {
-      return session();
-    },
-    get stage() {
-      return stage();
-    },
-    get message() {
-      return message();
-    },
-    get target() {
-      return target();
-    },
-    get lockedUntil() {
-      return lockedUntil();
-    },
-    get description() {
-      return description();
-    },
-    get diff() {
-      return diff();
-    },
-    get unchanged() {
-      return unchanged();
-    },
-    get checks() {
-      return checks();
-    },
-    get uploaded() {
-      return uploaded();
-    },
-    get uploadCount() {
-      return uploadCount();
-    },
-    get busy() {
-      return busy();
-    },
-    get live() {
-      return live();
-    },
-    get compressedSize() {
-      return compressedSize();
-    },
-    get percentage() {
-      return percentage();
-    },
-    clearFiles,
-    showError,
-    selectFiles,
-    startOver,
-    selectUpdate,
-    chooseTarget,
-    get slug() {
-      return slug();
-    },
-    setSlug: (value: string | null) => setSlug(value),
-    get expiresAt() {
-      return expiresAt();
-    },
-    setExpiresAt: (value: string | null) => setExpiresAt(value),
-    setDescription: (value: string | null) => setDescription(value),
-    get note() {
-      return note();
-    },
-    setNote: (value: string) => setNote(value),
-    cancel,
-    publish,
-    takeOver,
-  };
+    {
+      clearFiles,
+      showError,
+      selectFiles,
+      startOver,
+      selectUpdate,
+      chooseTarget,
+      setSlug: (value: string | null) => set("slug", value),
+      setExpiresAt: (value: string | null) => set("expiresAt", value),
+      setDescription: (value: string | null) => set("description", value),
+      setNote: (value: string) => set("note", value),
+      cancel,
+      publish,
+      takeOver,
+    }
+  );
 };
 
 const Upload = createContext<ReturnType<typeof useUploadState>>();
@@ -583,86 +566,3 @@ export const UploadProvider = (props: { children: JSX.Element }) => (
 );
 
 export const useUpload = () => useContext(Upload);
-
-export const usePageDrop = (
-  accepts: Accessor<boolean>,
-  onFiles?: (files: SiteFile[]) => void
-) => {
-  const upload = useUpload();
-  const [dragging, setDragging] = createSignal(false);
-
-  const receive = async (items: DataTransferItemList) => {
-    try {
-      const selected = await droppedFiles(items, upload.limits);
-      (onFiles ?? upload.selectFiles)(selected);
-    } catch (error) {
-      upload.showError(errorMessage(error));
-    }
-  };
-
-  createEffect(accepts, (accepting) => {
-    // WARNING: track elements, not a count; a count breaks when an element is removed mid-drag
-    const entered = new Set<Node>();
-
-    const enter = (event: DragEvent) => {
-      if (!hasFiles(event)) {
-        return;
-      }
-
-      if (event.target instanceof Node) {
-        entered.add(event.target);
-      }
-
-      setDragging(accepting);
-    };
-
-    const leave = (event: DragEvent) => {
-      if (!hasFiles(event)) {
-        return;
-      }
-
-      if (event.target instanceof Node) {
-        entered.delete(event.target);
-      }
-
-      for (const node of entered) {
-        if (!node.isConnected) {
-          entered.delete(node);
-        }
-      }
-
-      if (entered.size === 0) {
-        setDragging(false);
-      }
-    };
-
-    const drop = (event: DragEvent) => {
-      if (!hasFiles(event)) {
-        return;
-      }
-
-      event.preventDefault();
-      entered.clear();
-      setDragging(false);
-      const items = event.dataTransfer?.items;
-
-      if (accepting && items) {
-        receive(items);
-      }
-    };
-
-    addEventListener("dragenter", enter);
-    addEventListener("dragover", over);
-    addEventListener("dragleave", leave);
-    addEventListener("drop", drop);
-
-    return () => {
-      removeEventListener("dragenter", enter);
-      removeEventListener("dragover", over);
-      removeEventListener("dragleave", leave);
-      removeEventListener("drop", drop);
-    };
-  });
-
-  return dragging;
-};

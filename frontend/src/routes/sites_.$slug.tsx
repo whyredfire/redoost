@@ -29,8 +29,9 @@ import { Switch } from "@/components/ui/switch";
 import { VersionList } from "@/components/version-list";
 import { api, signedInApi } from "@/lib/api";
 import { formatDate, formatTime, siteUrl } from "@/lib/format";
+import { usePageDrop } from "@/lib/page-drop";
 import { clearSession, loadSession, loadSignedIn } from "@/lib/session";
-import { usePageDrop, useUpload } from "@/lib/upload";
+import { useUpload } from "@/lib/upload";
 
 const expiryNote = (site: Deployment) => {
   if (!site.expires_at) {
