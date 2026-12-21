@@ -11,7 +11,7 @@ export interface UploadSession {
 }
 
 const storageKey = "redoost.upload";
-const tokenKey = "redoost.token";
+export const tokenKey = "redoost.token";
 
 export const loadSession = () => {
   try {

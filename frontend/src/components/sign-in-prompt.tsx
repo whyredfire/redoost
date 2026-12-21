@@ -15,10 +15,49 @@ interface SignInPromptProps {
   class?: string;
 }
 
+const SignInAction = (props: { onDev: () => void }) => (
+  <Show
+    when={authConfig()}
+    fallback={
+      <Button disabled class="invisible">
+        Sign in
+      </Button>
+    }
+  >
+    {(config) => {
+      const oidc = () => config().oidc;
+
+      return (
+        <Show
+          when={oidc()}
+          fallback={
+            <Show
+              when={config().dev}
+              fallback={
+                <p role="alert" class="text-muted-foreground text-sm">
+                  Signing in isn't available right now. Try again in a moment.
+                </p>
+              }
+            >
+              <Button onClick={() => props.onDev()}>Sign in as dev user</Button>
+            </Show>
+          }
+        >
+          {(provider) => (
+            <Button onClick={() => signIn()}>
+              <ProviderLogo provider={provider().provider} />
+              Sign in with {providerNames[provider().provider]}
+            </Button>
+          )}
+        </Show>
+      );
+    }}
+  </Show>
+);
+
 export const SignInButton = () => {
   const router = useRouter();
   const [error, setError] = createSignal("");
-  const { oidc } = authConfig;
 
   const signInLocally = async () => {
     setError("");
@@ -33,14 +72,7 @@ export const SignInButton = () => {
 
   return (
     <div class="flex flex-col items-center">
-      {oidc ? (
-        <Button onClick={() => signIn()}>
-          <ProviderLogo provider={oidc.provider} />
-          Sign in with {providerNames[oidc.provider]}
-        </Button>
-      ) : (
-        <Button onClick={signInLocally}>Sign in as dev user</Button>
-      )}
+      <SignInAction onDev={signInLocally} />
       <p class="text-muted-foreground mt-4 max-w-xs text-xs text-balance">
         By signing in, you agree to the{" "}
         <Link
@@ -67,21 +99,13 @@ export const SignInButton = () => {
   );
 };
 
-export const SignInPrompt = (props: SignInPromptProps) => {
-  const { oidc, dev } = authConfig;
-
-  if (!oidc && !dev) {
-    return null;
-  }
-
-  return (
-    <EmptyState
-      icon={LogIn}
-      title={props.title}
-      description={props.description}
-      class={cn("justify-center", props.class)}
-    >
-      <SignInButton />
-    </EmptyState>
-  );
-};
+export const SignInPrompt = (props: SignInPromptProps) => (
+  <EmptyState
+    icon={LogIn}
+    title={props.title}
+    description={props.description}
+    class={cn("justify-center", props.class)}
+  >
+    <SignInButton />
+  </EmptyState>
+);

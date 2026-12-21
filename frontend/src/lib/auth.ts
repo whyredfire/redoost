@@ -1,8 +1,15 @@
 import { ApiError } from "@redoost/shared";
 import type { AuthConfig, Provider, SignedIn, User } from "@redoost/shared";
+import { createSignal } from "solid-js";
 
 import { api } from "./api";
-import { clearSession, clearToken, loadToken, saveToken } from "./session";
+import {
+  clearSession,
+  clearToken,
+  loadToken,
+  saveToken,
+  tokenKey,
+} from "./session";
 
 export const providerNames: Record<Provider, string> = { google: "Google" };
 
@@ -17,12 +24,13 @@ const loadAuthConfig = async () => {
   }
 };
 
-let user: User | null = null;
+const [user, setUser] = createSignal<User | null>(null);
 
-export const signedInUser = () => user;
+/** Who's signed in, once /me has answered. */
+export const signedInUser = user;
 
 const saveSignIn = (signedIn: SignedIn) => {
-  ({ user } = signedIn);
+  setUser(signedIn.user);
   saveToken(signedIn.token);
 };
 
@@ -30,19 +38,38 @@ const checkToken = async () => {
   const token = loadToken();
 
   if (!token) {
+    setUser(null);
+
     return;
   }
 
   try {
-    user = await api(token).me();
+    setUser(await api(token).me());
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       clearToken();
+      setUser(null);
     }
   }
 };
 
-export const [authConfig] = await Promise.all([loadAuthConfig(), checkToken()]);
+const [config, setConfig] = createSignal<AuthConfig | null>(null);
+
+/** How people sign in; null until the API answers. */
+export const authConfig = config;
+
+void loadAuthConfig().then(setConfig);
+
+void checkToken();
+
+addEventListener("storage", (event) => {
+  if (
+    event instanceof StorageEvent &&
+    (event.key === tokenKey || event.key === null)
+  ) {
+    void checkToken();
+  }
+});
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCodePoint(...bytes))
@@ -54,7 +81,7 @@ const randomString = () =>
   base64url(crypto.getRandomValues(new Uint8Array(32)));
 
 export const signIn = async () => {
-  const { oidc } = authConfig;
+  const oidc = authConfig()?.oidc;
 
   if (!oidc) {
     return;
@@ -122,7 +149,7 @@ export const signInAsDev = async () => {
 
 export const signOut = () => {
   clearSession();
-  user = null;
+  setUser(null);
   clearToken();
 };
 

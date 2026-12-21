@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 
 import { CopyButton } from "@/components/copy-button";
 import { cn } from "@/lib/cn";
-import { config } from "@/lib/config";
+import { sitesOriginUrl as origin } from "@/lib/config";
 import { inset } from "@/lib/layout";
 
 const installs = {
@@ -24,8 +24,6 @@ export const TerminalSection = () => {
     "redoost login",
     "redoost publish ./dist",
   ];
-
-  const origin = config.sitesOrigin ? new URL(config.sitesOrigin) : null;
 
   return (
     <section
@@ -85,10 +83,10 @@ export const TerminalSection = () => {
           <p class="text-muted-foreground">
             Published{" "}
             <span class="hidden sm:inline">
-              {origin ? `${origin.protocol}//` : ""}
+              {origin() ? `${origin()?.protocol}//` : ""}
             </span>
             <span class="text-foreground">brave-otter-1a2b</span>
-            {origin ? `.${origin.host}` : ""}
+            {origin() ? `.${origin()?.host}` : ""}
           </p>
         </div>
       </div>

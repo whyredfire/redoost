@@ -1,3 +1,5 @@
+import { createSignal } from "solid-js";
+
 export const repository = "https://github.com/whyredfire/redoost";
 
 export const version: string = import.meta.env.PUBLIC_VERSION || "dev";
@@ -59,4 +61,16 @@ const loadConfig = async () => {
   return fallbackConfig;
 };
 
-export const config = await loadConfig();
+const [config, setConfig] = createSignal(fallbackConfig);
+
+void loadConfig().then(setConfig);
+
+/** Where sites are published, once /config.json has loaded. */
+export const sitesOrigin = () => config().sitesOrigin;
+
+/** The sites origin as a URL, for showing its parts. */
+export const sitesOriginUrl = () => {
+  const origin = sitesOrigin();
+
+  return origin ? new URL(origin) : null;
+};
