@@ -12,6 +12,7 @@ import { For, Show } from "solid-js";
 import { AccountMenu } from "@/components/account-menu";
 import { AgentPromptButton } from "@/components/agent-prompt-button";
 import { PageHeading } from "@/components/page-heading";
+import { HeaderSignIn } from "@/components/sign-in-prompt";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { buttonVariants } from "@/components/ui/button";
 import { signOut, signedInUser } from "@/lib/auth";
@@ -99,7 +100,7 @@ const Layout = () => {
           <div class="ml-auto flex items-center gap-1">
             <AgentPromptButton />
             <ThemeToggle />
-            <Show when={token()}>
+            <Show when={token()} fallback={<HeaderSignIn />}>
               <AccountMenu user={signedInUser()} onSignOut={leave} />
             </Show>
           </div>

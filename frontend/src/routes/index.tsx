@@ -21,7 +21,14 @@ const LandingPage = () => {
   const upload = useUpload();
   const token = useToken();
   const signedOut = () => !token();
-  const dragging = usePageDrop(() => !signedOut());
+
+  const dragging = usePageDrop(
+    () => true,
+    (files) =>
+      signedOut()
+        ? upload.showError("Sign in first, then drop your site again.")
+        : upload.selectFiles(files)
+  );
 
   return (
     <Show

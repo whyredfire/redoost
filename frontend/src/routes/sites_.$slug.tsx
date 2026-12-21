@@ -59,18 +59,6 @@ const onlineNote = (site: Deployment) => {
     : "Visitors see “Site not found”. Its files and address are kept.";
 };
 
-const statusLabel = (site: Deployment) => {
-  if (site.suspended) {
-    return "Taken offline by an admin";
-  }
-
-  if (!site.enabled) {
-    return "Offline";
-  }
-
-  return expired(site) ? "Expired" : "Online";
-};
-
 interface ExpirySectionProps {
   site: Deployment;
   onSave: (expiresAt: string | null) => Promise<void>;
@@ -263,13 +251,6 @@ const SitePage = () => {
               value: `${formatBytes(current.storage_size)} · ${current.version_count} ${current.version_count === 1 ? "version" : "versions"}`,
             },
             { label: "Published", value: formatDate(current.created_at) },
-            {
-              label: "Expires",
-              value: current.expires_at
-                ? formatDate(current.expires_at)
-                : "Never",
-            },
-            { label: "Status", value: statusLabel(current) },
           ];
         };
 
@@ -300,9 +281,12 @@ const SitePage = () => {
                 </Show>
                 <section
                   id="update"
-                  aria-label="Update"
-                  class="scroll-mt-20 pt-6"
+                  aria-labelledby="update-heading"
+                  class="scroll-mt-20 space-y-3 pt-6"
                 >
+                  <h2 id="update-heading" class="font-medium">
+                    Update
+                  </h2>
                   <Show
                     when={!upload.busy}
                     fallback={
@@ -324,7 +308,13 @@ const SitePage = () => {
                   </Show>
                 </section>
                 <Show when={(loaded()?.versions.length ?? 0) > 0}>
-                  <section aria-label="Versions" class="pt-6">
+                  <section
+                    aria-labelledby="versions-heading"
+                    class="space-y-3 pt-6"
+                  >
+                    <h2 id="versions-heading" class="font-medium">
+                      Versions
+                    </h2>
                     <VersionList
                       versions={loaded()?.versions ?? []}
                       busy={upload.busy}

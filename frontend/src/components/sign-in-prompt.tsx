@@ -109,3 +109,26 @@ export const SignInPrompt = (props: SignInPromptProps) => (
     <SignInButton />
   </EmptyState>
 );
+
+export const HeaderSignIn = () => {
+  const router = useRouter();
+
+  const start = async () => {
+    if (authConfig()?.oidc) {
+      await signIn();
+
+      return;
+    }
+
+    await signInAsDev();
+    await router.invalidate();
+  };
+
+  return (
+    <Show when={authConfig()?.oidc || authConfig()?.dev}>
+      <Button size="sm" variant="outline" class="ml-1" onClick={start}>
+        Sign in
+      </Button>
+    </Show>
+  );
+};
