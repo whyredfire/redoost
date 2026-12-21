@@ -219,48 +219,23 @@ async fn check_quota(
     Ok(())
 }
 
-/// SHA-256 of the files a manifest lists, hashed from the JSON Python's json.dumps
-/// wrote, so uploads started before the rewrite still complete.
+/// SHA-256 of the files a manifest lists, in path order, so a completion can check
+/// it's publishing the files its upload started with.
 fn manifest_digest(manifest: &Manifest) -> String {
-    let mut files: Vec<&ManifestFile> = manifest.files.iter().collect();
-    files.sort_by(|a, b| a.path.cmp(&b.path));
-    let entries: Vec<String> = files
+    let mut files: Vec<(&str, i64, &str, bool)> = manifest
+        .files
         .iter()
         .map(|file| {
-            format!(
-                "[{}, {}, {}, {}]",
-                python_json(&file.path),
+            (
+                file.path.as_str(),
                 file.size,
-                python_json(&file.sha256),
-                file.gzip
+                file.sha256.as_str(),
+                file.gzip,
             )
         })
         .collect();
-    hex::encode(Sha256::digest(format!("[{}]", entries.join(", "))))
-}
-
-/// A JSON string with everything but printable ASCII escaped, as Python writes it.
-fn python_json(text: &str) -> String {
-    let mut escaped = String::from('"');
-    for c in text.chars() {
-        match c {
-            '"' => escaped.push_str("\\\""),
-            '\\' => escaped.push_str("\\\\"),
-            '\n' => escaped.push_str("\\n"),
-            '\r' => escaped.push_str("\\r"),
-            '\t' => escaped.push_str("\\t"),
-            '\u{8}' => escaped.push_str("\\b"),
-            '\u{c}' => escaped.push_str("\\f"),
-            ' '..='~' => escaped.push(c),
-            _ => {
-                for unit in c.encode_utf16(&mut [0; 2]) {
-                    escaped.push_str(&format!("\\u{unit:04x}"));
-                }
-            }
-        }
-    }
-    escaped.push('"');
-    escaped
+    files.sort();
+    hex::encode(Sha256::digest(json!(files).to_string()))
 }
 
 /// Keeps an unfinished upload's folder counted until its policies stop working.
@@ -1156,11 +1131,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn escapes_json_like_python() {
+    fn digests_ignore_file_order() {
+        let manifest = |paths: &[&str]| -> Manifest {
+            let files: Vec<Value> = paths
+                .iter()
+                .map(|path| json!({"path": path, "size": 1, "sha256": "x"}))
+                .collect();
+            serde_json::from_value(json!({ "files": files })).unwrap()
+        };
         assert_eq!(
-            python_json("docs/café \"menu\".txt"),
-            r#""docs/caf\u00e9 \"menu\".txt""#
+            manifest_digest(&manifest(&["a.html", "b.html"])),
+            manifest_digest(&manifest(&["b.html", "a.html"]))
         );
-        assert_eq!(python_json("🦀"), r#""\ud83e\udd80""#);
+        assert_ne!(
+            manifest_digest(&manifest(&["a.html"])),
+            manifest_digest(&manifest(&["b.html"]))
+        );
     }
 }
