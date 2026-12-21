@@ -1,5 +1,3 @@
-import { unzip, unzipSync } from "fflate";
-
 import { formatBytes } from "./format";
 import type { Limits, ManifestFile, StoredFile } from "./types";
 
@@ -94,6 +92,8 @@ export const unzipSite = async (
   archive: Blob,
   check: (entries: SizedPath[]) => void
 ) => {
+  // WARNING: loaded here, so the dashboard only downloads it when a zip is picked
+  const { unzip, unzipSync } = await import("fflate");
   const data = new Uint8Array(await archive.arrayBuffer());
   const entries: SizedPath[] = [];
 
