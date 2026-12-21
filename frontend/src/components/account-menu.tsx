@@ -2,7 +2,7 @@ import type { User } from "@redoost/shared";
 import { Link } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
-import { LogOut, Settings } from "@/components/icons";
+import { LogOut, Server, Settings } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -50,6 +50,12 @@ export const AccountMenu = (props: AccountMenuProps) => (
         <Settings />
         Settings
       </DropdownMenuItem>
+      <Show when={props.user?.admin}>
+        <DropdownMenuItem render={(item) => <Link {...item} to="/admin" />}>
+          <Server />
+          Admin
+        </DropdownMenuItem>
+      </Show>
       <DropdownMenuItem onSelect={() => props.onSignOut()}>
         <LogOut />
         Sign out

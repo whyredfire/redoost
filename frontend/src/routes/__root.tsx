@@ -35,7 +35,8 @@ const contentWidth = (pathname: string) => {
   if (
     pathname === "/publish" ||
     pathname.startsWith("/sites") ||
-    pathname.startsWith("/settings")
+    pathname.startsWith("/settings") ||
+    pathname.startsWith("/admin")
   ) {
     return "max-w-none";
   }
