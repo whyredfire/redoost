@@ -3,8 +3,9 @@ pre-commit:
     - name: ultracite
       # The TypeScript workspace in packages/; the backend and chart have their own checks
       root: packages/
-      run: bunx ultracite fix {staged_files}
+      run: bunx --bun ultracite fix {staged_files}
       glob:
         - "packages/{shared,frontend,cli}/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,html,md,yaml,yml}"
+        - "packages/{shared,frontend,cli}/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,html,md,yaml,yml}"
         - "packages/{package.json,oxlint.config.ts,oxfmt.config.ts}"
       stage_fixed: true
