@@ -318,7 +318,7 @@ async fn create_deployment(
         suspended: false,
         description: manifest.description.clone().unwrap_or_default(),
         created_at: now,
-        expires_at: manifest.expires_at,
+        expires_at: manifest.expires_at.flatten(),
         locked_until: now + settings.upload_window,
         owner_id: user.id.clone(),
         folder: None,
@@ -834,8 +834,8 @@ async fn complete_deployment(
     if let Some(description) = manifest.description {
         deployment.description = description;
     }
-    if manifest.expires_at.is_some() {
-        deployment.expires_at = manifest.expires_at;
+    if let Some(expires_at) = manifest.expires_at {
+        deployment.expires_at = expires_at;
     }
     // Frees the site for its next update
     deployment.locked_until = now;
@@ -934,7 +934,7 @@ async fn delete_version(
     State(state): State<AppState>,
     principal: Principal,
     Path((slug, version_id)): Path<(String, String)>,
-) -> ApiResult<StatusCode> {
+) -> ApiResult<Json<Deployment>> {
     principal.needs(Scope::Manage)?;
     let mut tx = state.db.begin().await?;
     owned_deployment(&mut tx, &slug, &principal.user).await?;
@@ -952,7 +952,7 @@ async fn delete_version(
     save_deployment(&mut tx, &deployment).await?;
     tx.commit().await?;
     delete_discarded(&state, &Vec::from_iter(due)).await;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(deployment))
 }
 
 // Keeps only the version being served

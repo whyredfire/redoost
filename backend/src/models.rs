@@ -298,10 +298,10 @@ pub struct Manifest {
     /// What this version changes, shown with it
     #[serde(default)]
     pub version_description: Option<String>,
-    /// When the site goes offline; a new site never does without it, and an update
-    /// keeps it as it is
-    #[serde(default, deserialize_with = "datetime")]
-    pub expires_at: Option<DateTime<Utc>>,
+    /// When the site goes offline; null for never, as when changing a site, and left
+    /// alone when missing, so a new site never does without it
+    #[serde(default, deserialize_with = "present")]
+    pub expires_at: Option<Option<DateTime<Utc>>>,
     /// Subdomain to publish a new site at, from those GET /api/deployments/slugs
     /// offered; picked when missing, and ignored by updates
     #[serde(default)]
@@ -334,7 +334,7 @@ impl Manifest {
         self.description = description(self.description.take(), "description")?;
         self.version_description =
             description(self.version_description.take(), "version_description")?;
-        ahead(self.expires_at, "expires_at")?;
+        ahead(self.expires_at.flatten(), "expires_at")?;
 
         let paths: HashSet<&str> = self.files.iter().map(|file| file.path.as_str()).collect();
         if paths.len() != count {

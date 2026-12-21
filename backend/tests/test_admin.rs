@@ -153,11 +153,11 @@ async fn admins_change_storage_limits() {
     let default = json!(app.settings().max_account_size);
 
     // One byte is less than any site, so publishing is refused
+    let changed = app.patch(&user, &admin, json!({"storage_limit": 0})).await;
+    assert_eq!(changed.status, 200);
     assert_eq!(
-        app.patch(&user, &admin, json!({"storage_limit": 0}))
-            .await
-            .status,
-        204
+        changed.body,
+        json!({"id": id, "storage_limit": 0, "limit": 0})
     );
     let usage = app.get("/api/deployments/usage", &other).await.body;
     assert_eq!(usage["limit"], json!(0));
@@ -177,12 +177,11 @@ async fn admins_change_storage_limits() {
     );
 
     // Null goes back to the server's limit
-    assert_eq!(
-        app.patch(&user, &admin, json!({"storage_limit": null}))
-            .await
-            .status,
-        204
-    );
+    let reset = app
+        .patch(&user, &admin, json!({"storage_limit": null}))
+        .await;
+    assert_eq!(reset.status, 200);
+    assert_eq!(reset.body["limit"], default);
     assert_eq!(
         app.get("/api/deployments/usage", &other).await.body["limit"],
         default

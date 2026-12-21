@@ -1,5 +1,6 @@
 import type {
   AdminOverview,
+  AdminUser,
   AdminStats,
   ApiToken,
   AuthConfig,
@@ -145,7 +146,10 @@ export const createApi = ({
     adminDeleteSite: (slug: string) =>
       done(`/api/admin/sites/${slug}`, { method: "DELETE" }),
     adminChangeUser: (id: string, change: { storage_limit: number | null }) =>
-      done(`/api/admin/users/${id}`, json("PATCH", change)),
+      read<Pick<AdminUser, "id" | "limit" | "storage_limit">>(
+        `/api/admin/users/${id}`,
+        json("PATCH", change)
+      ),
     adminDeleteUser: (id: string) =>
       done(`/api/admin/users/${id}`, { method: "DELETE" }),
     signIn: (code: string, codeVerifier: string, redirectUri: string) =>
@@ -228,7 +232,7 @@ export const createApi = ({
         json("PATCH", { description })
       ),
     deleteVersion: (slug: string, id: string) =>
-      done(`${site(slug)}/versions/${id}`, { method: "DELETE" }),
+      read<Deployment>(`${site(slug)}/versions/${id}`, { method: "DELETE" }),
     pruneVersions: (slug: string) =>
       read<Deployment>(`${site(slug)}/versions`, { method: "DELETE" }),
 

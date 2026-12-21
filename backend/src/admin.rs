@@ -273,7 +273,7 @@ async fn change_user(
     principal: Principal,
     Path(user_id): Path<String>,
     body: Bytes,
-) -> ApiResult<StatusCode> {
+) -> ApiResult<Json<Value>> {
     principal.admin(&state.settings)?;
     let storage_limit = parse_body::<UserChange>(&body)?.validate()?;
     let changed = sqlx::query("UPDATE users SET storage_limit = $2 WHERE id = $1")
@@ -284,5 +284,11 @@ async fn change_user(
     if changed.rows_affected() == 0 {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "User not found"));
     }
-    Ok(StatusCode::NO_CONTENT)
+    // As the user list names them, like the other changes answering with what changed
+    let limit = storage_limit.unwrap_or(state.settings.max_account_size as i64);
+    Ok(Json(json!({
+        "id": user_id,
+        "storage_limit": storage_limit,
+        "limit": limit,
+    })))
 }

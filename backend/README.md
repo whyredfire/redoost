@@ -39,12 +39,14 @@ minute, or null), `admin`, `used` as their storage counts against their own
   (seen in the last 30 days), `sites`, `sites_online`, and `storage_used`.
 
 - `PATCH /api/admin/users/{id}` with `{"storage_limit"}`, in bytes or null for
-  `REDOOST_MAX_ACCOUNT_SIZE`, sets how much their sites may use. Uploads over it
-  get 403; what's already stored stays.
+  `REDOOST_MAX_ACCOUNT_SIZE`, sets how much their sites may use, returning
+  `{"id", "storage_limit", "limit"}`. Uploads over it get 403; what's already
+  stored stays.
 - `DELETE /api/admin/users/{id}` deletes a user with all their sites, as
   `DELETE /api/auth/me` does. Admins get 403.
 - `PATCH /api/admin/sites/{slug}` with `{"enabled"}` takes any site offline or
-  back online, and `DELETE /api/admin/sites/{slug}` deletes it.
+  back online, setting its `suspended`; its owner can't put a suspended site
+  back online. `DELETE /api/admin/sites/{slug}` deletes it.
 
 The CLI signs in through the browser: `POST /api/auth/cli` returns an `id` and
 `secret`, and the CLI prints `<app origin>/cli/<id>` for a signed-in user to
@@ -108,7 +110,7 @@ account: those take the dashboard's JWT.
   again, right away and without copying anything; the one it replaces stays
   kept. Returns 409 while an upload is in progress.
 - `DELETE /api/deployments/{slug}/versions/{id}`: deletes a version other than
-  the one served, which gets 409.
+  the one served, which gets 409, returning the deployment.
 - `DELETE /api/deployments/{slug}/versions`: deletes every version but the one
   served, returning the deployment.
 - `GET /api/deployments/{slug}/files`: the site's stored files as
@@ -124,7 +126,8 @@ account: those take the dashboard's JWT.
 - `POST /api/deployments/{slug}/complete`: send the manifest again; marks the
   deployment `ready` once every file is stored with its checksum, then
   deletes files not in the manifest and frees the site for its next update.
-  The manifest's `description` and `expires_at`, if sent, are applied then.
+  The manifest's `description` and `expires_at`, if sent, are applied then;
+  `expires_at: null` clears the expiry, as `PATCH` does.
   Returns 409 while files are missing or the manifest isn't the one the upload
   started with, and 410 after the upload window.
 - `POST /api/deployments/{slug}/cancel`: frees the site for another update and

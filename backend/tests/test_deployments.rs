@@ -1144,7 +1144,9 @@ async fn deleting_a_version() {
     let current_url = format!("{url}/versions/{}", current["id"].as_str().unwrap());
     assert_eq!(app.delete(&current_url, &token).await.status, 409);
     let old_url = format!("{url}/versions/{old}");
-    assert_eq!(app.delete(&old_url, &token).await.status, 204);
+    let deleted = app.delete(&old_url, &token).await;
+    assert_eq!(deleted.status, 200);
+    assert_eq!(deleted.body["version_count"], 1);
     assert!(
         app.keys(&format!("{}/{old}/", site.slug()))
             .await
@@ -1781,6 +1783,12 @@ async fn updates_set_expiries_once_complete() {
     update(&app, &site, &["index.html"]).await;
     let response = complete(&app, &site, &["index.html"]).await;
     assert_eq!(time(&response.body["expires_at"]), soon);
+
+    // And null clears it, as when changing a site
+    let never = with(manifest(&["index.html"]), json!({"expires_at": null}));
+    app.put(&url, &token, never.clone()).await;
+    let response = app.post(&format!("{url}/complete"), &token, never).await;
+    assert_eq!(response.body["expires_at"], Value::Null);
 }
 
 #[tokio::test]
