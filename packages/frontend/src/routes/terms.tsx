@@ -1,13 +1,20 @@
-import { createFileRoute } from "@tanstack/solid-router";
+import { Link, createFileRoute } from "@tanstack/solid-router";
 
 import { ContactLink, LegalPage, Section } from "@/components/legal-page";
 
 const TermsPage = () => (
-  <LegalPage title="Terms of Service" updated="2 October 2026">
+  <LegalPage title="Terms of Service" updated="23 December 2026">
     <Section title="Using redoost">
       <p>
-        redoost hosts static sites for free. By publishing a site, you agree to
-        these terms.
+        redoost hosts static sites for free. By signing in or publishing a site,
+        you agree to these terms and the{" "}
+        <Link
+          to="/privacy"
+          class="hover:text-foreground underline underline-offset-4"
+        >
+          Privacy Policy
+        </Link>
+        .
       </p>
     </Section>
 
