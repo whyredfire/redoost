@@ -90,19 +90,21 @@ const Layout = () => {
             </span>
             <span class="sr-only sm:not-sr-only">redoost</span>
           </Link>
-          <nav aria-label="Main" class="flex gap-3 sm:gap-5">
-            <Link
-              to="/"
-              class={`${navClass} ${pathname() === "/publish" ? "text-foreground" : "text-muted-foreground"}`}
-              activeOptions={{ exact: true }}
-              onClick={startFresh}
-            >
-              Publish
-            </Link>
-            <Link to="/sites" class={`${navClass} text-muted-foreground`}>
-              Sites
-            </Link>
-          </nav>
+          <Show when={token()}>
+            <nav aria-label="Main" class="flex gap-3 sm:gap-5">
+              <Link
+                to="/"
+                class={`${navClass} ${pathname() === "/publish" ? "text-foreground" : "text-muted-foreground"}`}
+                activeOptions={{ exact: true }}
+                onClick={startFresh}
+              >
+                Publish
+              </Link>
+              <Link to="/sites" class={`${navClass} text-muted-foreground`}>
+                Sites
+              </Link>
+            </nav>
+          </Show>
           <div class="ml-auto flex items-center gap-1">
             <ThemeToggle />
             <Show when={token()} fallback={<HeaderSignIn />}>
