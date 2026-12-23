@@ -30,6 +30,7 @@ import { version as cliVersion } from "../package.json";
 import { loadTokens, saveTokens } from "./config";
 import { readSite } from "./files";
 import { networkAddress, openBrowser, openOnEnter, serve } from "./preview";
+import { qrCode } from "./qr";
 import { spinning } from "./spinner";
 import {
   globalRoots,
@@ -58,6 +59,9 @@ export const undoOnInterrupt = new Set<() => Promise<void>>();
 const output = <T>(options: Options, data: T, text: string) => {
   console.log(options.json ? JSON.stringify(data) : text);
 };
+
+const qrBelow = (url: string | null) =>
+  url && process.stdout.isTTY ? `\n\n${qrCode(url)}` : "";
 
 const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -240,14 +244,14 @@ const publishNothing = async (
 
   if (updated.length === 0) {
     const site = await api.readDeployment(slug);
-    output(options, { ...site, url }, "No changes to publish");
+    output(options, { ...site, url }, `No changes to publish${qrBelow(url)}`);
 
     return;
   }
 
   const site = await api.changeDeployment(slug, change);
   const text = `No changes to publish, but updated the ${updated.join(" and ")}`;
-  output(options, { ...site, url }, text);
+  output(options, { ...site, url }, `${text}${qrBelow(url)}`);
 };
 
 export interface PublishFlags {
@@ -304,7 +308,8 @@ const uploadUndoably = async <T>(
  * Publishes a site, or with update, replaces a site's files, uploading only
  * what changed; an update without changes only changes what the flags ask for.
  * Left out, an update keeps the site's description. An update that fails or is
- * interrupted is cancelled, since it keeps the site locked until then.
+ * interrupted is cancelled, since it keeps the site locked until then. People at
+ * a terminal get a QR code too; scripts and agents just get the address.
  */
 export const publish = async (
   options: Options,
@@ -343,7 +348,30 @@ export const publish = async (
   );
 
   const url = siteUrl(await sitesOrigin(api), deployment.slug);
-  output(options, { ...published, url }, `Published ${url ?? deployment.slug}`);
+  output(
+    options,
+    { ...published, url },
+    `Published ${url ?? deployment.slug}${qrBelow(url)}`
+  );
+};
+
+/** Shows a QR code of a site's address, to open it on a phone. */
+export const qr = async (options: Options, slug: string) => {
+  const api = signedIn(options);
+
+  const [site, origin] = await Promise.all([
+    api.readDeployment(slug),
+    sitesOrigin(api),
+  ]);
+
+  const url = siteUrl(origin, site.slug);
+
+  if (!url) {
+    throw new Error(`Couldn't tell where ${options.server} serves its sites.`);
+  }
+
+  const code = qrCode(url);
+  output(options, { url, qr: code }, `${code}\n\n${url}`);
 };
 
 /**

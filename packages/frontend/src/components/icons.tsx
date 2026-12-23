@@ -30,6 +30,7 @@ import {
   Play as PlayNode,
   Plus as PlusNode,
   Power as PowerNode,
+  QrCode as QrCodeNode,
   RefreshCw as RefreshCwNode,
   Route as RouteNode,
   Search as SearchNode,
@@ -112,6 +113,8 @@ export const Pencil = icon("pencil", PencilNode);
 export const Play = icon("play", PlayNode);
 export const Plus = icon("plus", PlusNode);
 export const Power = icon("power", PowerNode);
+
+export const QrCode = icon("qr-code", QrCodeNode);
 export const RefreshCw = icon("refresh-cw", RefreshCwNode);
 export const Route = icon("route", RouteNode);
 export const Search = icon("search", SearchNode);

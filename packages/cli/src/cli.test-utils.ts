@@ -286,19 +286,42 @@ export const setup = () => {
   const home = folder();
   const configPath = path.join(home, "redoost", "config.json");
 
-  const spawn = (args: string[], env: Record<string, string> = {}) => {
+  const environment = (env: Record<string, string> = {}) => {
     const {
       REDOOST_TOKEN: _token,
       REDOOST_SERVER: _server,
       ...inherited
     } = process.env;
 
-    return Bun.spawn([runtime, bin, ...args, "--server", server.url], {
-      env: { ...inherited, XDG_CONFIG_HOME: home, ...env },
+    return { ...inherited, XDG_CONFIG_HOME: home, ...env };
+  };
+
+  const spawn = (args: string[], env?: Record<string, string>) =>
+    Bun.spawn([runtime, bin, ...args, "--server", server.url], {
+      env: environment(env),
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
     });
+
+  const runInTerminal = async (args: string[]) => {
+    const decoder = new TextDecoder();
+    let shown = "";
+
+    const child = Bun.spawn([runtime, bin, ...args, "--server", server.url], {
+      env: environment(),
+      terminal: {
+        cols: 100,
+        data: (_terminal, data) => {
+          shown += decoder.decode(data, { stream: true });
+        },
+      },
+    });
+
+    await child.exited;
+    child.terminal?.close();
+
+    return shown.replaceAll("\r\n", "\n");
   };
 
   const run = async (args: string[], env?: Record<string, string>) => {
@@ -340,6 +363,7 @@ export const setup = () => {
     configPath,
     spawn,
     run,
+    runInTerminal,
     fail,
     saveTokens,
     signIn: () => saveTokens({ [server.url]: "token" }),

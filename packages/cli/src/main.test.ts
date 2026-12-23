@@ -9,6 +9,7 @@ import { version } from "../package.json";
 import { setup, storedSite, user, writeFiles } from "./cli.test-utils";
 import { siteLine } from "./commands";
 import { readSite } from "./files";
+import { qrCode } from "./qr";
 
 const siteWith = (files: Record<string, string>) => {
   const context = setup();
@@ -192,6 +193,25 @@ describe("publishing", () => {
 
     expect(run.out).toBe("Published https://brave-otter-1a2b.sites.test\n");
     expect(run.err).toBe("Preparing files…\nUploading 1 file…\n");
+  });
+
+  test("publish shows people a QR code", async () => {
+    const context = siteWith({ "index.html": "<h1>hello</h1>" });
+    const url = "https://brave-otter-1a2b.sites.test";
+    const code = qrCode(url);
+    const publish = ["publish", context.site];
+
+    const shown = await context.runInTerminal(publish);
+    expect(shown).toContain(`Published ${url}\n\n${code}\n`);
+
+    const json = await context.runInTerminal([...publish, "--json"]);
+    expect(json).not.toContain("█");
+
+    context.server.state.stored = await storedSite(context.site);
+    const update = [...publish, "-u", "brave-otter-1a2b"];
+    expect(await context.runInTerminal(update)).toContain(
+      `No changes to publish\n\n${code}\n`
+    );
   });
 
   test("publish with a description and a message", async () => {
@@ -446,6 +466,31 @@ describe("managing sites", () => {
       "https://brave-otter-1a2b.sites.test  2 files  3.4 MiB  2026-10-09  Portfolio draft\n" +
         "https://quiet-heron-7f3c.sites.test  1 file  900 B  2026-10-09  offline  expires 2099-01-01\n"
     );
+  });
+
+  test("qr", async () => {
+    const context = setup();
+    context.signIn();
+    const url = "https://brave-otter-1a2b.sites.test";
+    const code = qrCode(url);
+
+    const text = await output(context.run(["qr", "brave-otter-1a2b"]));
+
+    const json = await output(
+      context.run(["qr", "brave-otter-1a2b", "--json"])
+    );
+
+    expect(text).toBe(`${code}\n\n${url}\n`);
+    expect(JSON.parse(json)).toEqual({ url, qr: code });
+  });
+
+  test("QR codes draw the dark squares, without a frame", () => {
+    const [top = "", first = "", ...rest] =
+      qrCode("https://a.test").split("\n");
+
+    expect(top.trim()).toBe("");
+    expect(first).toStartWith("  █▀▀▀▀▀█ ");
+    expect(rest.at(-1)?.trim()).toBe("");
   });
 
   test("site lines", () => {

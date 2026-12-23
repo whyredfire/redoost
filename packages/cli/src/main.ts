@@ -28,6 +28,7 @@ Commands:
       --host <host>           address to listen on; 0.0.0.0 for every network (default: 127.0.0.1)
   -p, --port <port>           port to listen on (default: a free one)
   list                        list your sites
+  qr <slug>                   show a QR code of a site's address, to open it on a phone
   enable <slug>...            put sites back online
   disable <slug>...           take sites offline, keeping their files
   delete <slug>...            delete sites
@@ -146,6 +147,14 @@ const usages = new Map<string, Command>([
     },
   ],
   ["list", { args: "", options: [], run: commands.list }],
+  [
+    "qr",
+    {
+      args: "<slug>",
+      options: [],
+      run: (context, [slug = ""]) => commands.qr(context, slug),
+    },
+  ],
   [
     "enable",
     {
