@@ -6,7 +6,7 @@
 
 Use redoost when you can run shell commands and have a finished static site: a build folder with `index.html` at its root, a .zip of one, or a single HTML file. It doesn't run builds or server code.
 
-Published sites are public to anyone with the address, so don't publish secrets or private data.
+Published sites are public to anyone with the address unless `redoost publish --password` or `redoost protect` gives them a password, so don't publish secrets or private data. To open a site that has one, send it as basic auth with any username: `curl -u ":$PASSWORD" <url>`.
 
 - Set the user up, with the skill, the CLI, and a sign-in: follow [/agent-setup.md](/agent-setup.md)
 - Every command and how to use it: [the redoost skill](https://raw.githubusercontent.com/whyredfire/redoost/main/skills/redoost/SKILL.md), or install it with `npx skills add whyredfire/redoost`

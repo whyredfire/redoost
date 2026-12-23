@@ -8,6 +8,7 @@ metadata:
 data:
   REDOOST_LOG_LEVEL: {{ .Values.api.logLevel | quote }}
   REDOOST_APP_ORIGIN: {{ .Values.appOrigin | quote }}
+  REDOOST_SITES_ORIGIN: {{ .Values.sitesOrigin | quote }}
   REDOOST_S3_ENDPOINT: {{ .Values.s3.endpoint | quote }}
   REDOOST_S3_PUBLIC_ENDPOINT: {{ .Values.s3.publicEndpoint | quote }}
   REDOOST_S3_REGION: {{ .Values.s3.region | quote }}

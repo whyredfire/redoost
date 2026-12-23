@@ -29,6 +29,7 @@ import type {
 import { version as cliVersion } from "../package.json";
 import { loadTokens, saveTokens } from "./config";
 import { readSite } from "./files";
+import { readPassword } from "./password";
 import { networkAddress, openBrowser, openOnEnter, serve } from "./preview";
 import { qrCode } from "./qr";
 import { spinning } from "./spinner";
@@ -62,6 +63,9 @@ const output = <T>(options: Options, data: T, text: string) => {
 
 const qrBelow = (url: string | null) =>
   url && process.stdout.isTTY ? `\n\n${qrCode(url)}` : "";
+
+const noPasswords = ({ server }: Options) =>
+  `${server} doesn't support passwords yet.`;
 
 const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -260,6 +264,8 @@ export interface PublishFlags {
   message?: string;
   /** When the site goes offline, or null for never */
   expires?: string | null;
+  /** Ask for a password visitors to a new site have to enter */
+  password?: boolean;
 }
 
 const upload = async (
@@ -317,6 +323,7 @@ export const publish = async (
   flags: PublishFlags
 ) => {
   const api = signedIn(options);
+  const password = flags.password ? await readPassword() : undefined;
   const files = await prepare(api, site, options.json);
 
   const manifest: SiteManifest = {
@@ -334,7 +341,11 @@ export const publish = async (
 
   const deployment = flags.update
     ? await api.updateDeployment(flags.update, manifest)
-    : await api.createDeployment(manifest);
+    : await api.createDeployment({ ...manifest, password });
+
+  if (flags.password && !deployment.protected) {
+    throw new Error(noPasswords(options));
+  }
 
   const count = deployment.uploads.length;
   const text = count > 0 ? `Uploading ${plural(count, "file")}` : "Publishing";
@@ -438,6 +449,10 @@ export const siteLine = (site: Deployment & { url: string | null }) => {
     parts.push("taken offline by an admin");
   } else if (site.enabled === false) {
     parts.push("offline");
+  }
+
+  if (site.protected) {
+    parts.push("password");
   }
 
   if (site.expires_at) {
@@ -620,6 +635,27 @@ export const expire = async (
   const text = when
     ? `${slug} goes offline at ${when.slice(0, 16).replace("T", " ")}`
     : `${slug} no longer expires`;
+
+  output(options, site, text);
+};
+
+/** Makes visitors enter a password to open a site, or stops asking for one. */
+export const protect = async (
+  options: Options,
+  slug: string,
+  wanted: boolean
+) => {
+  const api = signedIn(options);
+  const password = wanted ? await readPassword() : null;
+  const site = await api.changeDeployment(slug, { password });
+
+  if (site.protected !== wanted) {
+    throw new Error(noPasswords(options));
+  }
+
+  const text = wanted
+    ? `${slug} now asks visitors for the password`
+    : `${slug} is open to anyone with the link`;
 
   output(options, site, text);
 };

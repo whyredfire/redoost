@@ -360,6 +360,8 @@ export const PublishCard = () => {
                   onSlug={upload.setSlug}
                   expiresAt={upload.expiresAt}
                   onExpiry={upload.setExpiresAt}
+                  password={upload.password}
+                  onPassword={upload.setPassword}
                   disabled={upload.busy}
                 />
               </Show>

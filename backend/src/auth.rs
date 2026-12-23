@@ -72,7 +72,7 @@ pub fn create_token(settings: &Settings, user_id: Uuid) -> String {
     sign(settings, &claims)
 }
 
-fn sign(settings: &Settings, claims: &impl Serialize) -> String {
+pub(crate) fn sign(settings: &Settings, claims: &impl Serialize) -> String {
     let key = EncodingKey::from_secret(settings.jwt_secret.as_bytes())
         .expect("the secret is checked at startup");
     jsonwebtoken::encode(&Header::new(Algorithm::HS256), claims, &key)
@@ -81,7 +81,7 @@ fn sign(settings: &Settings, claims: &impl Serialize) -> String {
 
 /// Claims signed with the API's secret. No leeway: a token stops working the second
 /// it expires.
-fn verify<T: serde::de::DeserializeOwned>(
+pub(crate) fn verify<T: serde::de::DeserializeOwned>(
     settings: &Settings,
     token: &str,
     validation: &mut Validation,

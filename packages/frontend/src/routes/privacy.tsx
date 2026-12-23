@@ -15,7 +15,8 @@ const PrivacyPage = () => (
       </p>
       <p>
         The files of sites you publish are stored until you delete them, and are
-        public at their site address.
+        public at their site address, unless you set a password. We only keep a
+        scrambled form of it, which can't be read back.
       </p>
       <p>
         Our servers keep standard logs, such as IP addresses and the pages
@@ -26,7 +27,8 @@ const PrivacyPage = () => (
     <Section title="What stays in your browser">
       <p>
         Your sign-in token, theme, and unfinished uploads are kept in your
-        browser's storage. We don't use cookies, analytics, or ads.
+        browser's storage. We don't use analytics or ads. The only cookie we set
+        remembers that you entered a site's password, for 30 days, on that site.
       </p>
     </Section>
 

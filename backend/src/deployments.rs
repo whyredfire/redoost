@@ -23,6 +23,7 @@ use crate::models::{
     StoredObject, User, Version, VersionChange, VersionInfo, is_slug, new_slug, now,
     starts_with_version_folder,
 };
+use crate::passwords;
 use crate::storage::{UploadPolicy, new_folder, sign_uploads};
 
 // Nginx caches which folder a site serves for a few seconds, and keeps serving it
@@ -105,8 +106,8 @@ async fn insert_deployment(db: &mut PgConnection, deployment: &Deployment) -> sq
     sqlx::query(
         "INSERT INTO deployment (slug, state, file_count, total_size, storage_size, version_count, spa, enabled,
              description, created_at, expires_at, locked_until, owner_id, folder, pending_folder, pending_size,
-             pending_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
+             pending_digest, password_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
     )
     .bind(&deployment.slug)
     .bind(deployment.state)
@@ -125,6 +126,7 @@ async fn insert_deployment(db: &mut PgConnection, deployment: &Deployment) -> sq
     .bind(&deployment.pending_folder)
     .bind(deployment.pending_size)
     .bind(&deployment.pending_digest)
+    .bind(&deployment.password_hash)
     .execute(db)
     .await?;
     Ok(())
@@ -286,6 +288,10 @@ async fn create_deployment(
         ));
     }
     manifest.validate(settings)?;
+    let password_hash = match manifest.password.take() {
+        Some(password) => Some(passwords::hash(password).await?),
+        None => None,
+    };
 
     let mut tx = state.db.begin().await?;
     let now = now();
@@ -319,6 +325,7 @@ async fn create_deployment(
         description: manifest.description.clone().unwrap_or_default(),
         created_at: now,
         expires_at: manifest.expires_at.flatten(),
+        password_hash,
         locked_until: now + settings.upload_window,
         owner_id: user.id,
         folder: None,
@@ -410,15 +417,20 @@ async fn change_deployment(
     body: Bytes,
 ) -> ApiResult<Json<Deployment>> {
     principal.needs(Scope::Manage)?;
-    let mut db = state.db.acquire().await?;
-    owned_deployment(&mut db, &slug, &principal.user).await?;
+    owned_deployment(&mut *state.db.acquire().await?, &slug, &principal.user).await?;
     let mut change: DeploymentChange = parse_body(&body)?;
     change.validate()?;
+    let changes_password = change.password.is_some();
+    let password_hash = match change.password.flatten() {
+        Some(password) => Some(passwords::hash(password).await?),
+        None => None,
+    };
     // Only the fields it changes, so a completion committing meanwhile isn't undone;
-    // a null expiry clears it, so only a missing one is left alone
+    // a null expiry or password clears it, so only a missing one is left alone
     let deployment = sqlx::query_as(
         "UPDATE deployment SET enabled = coalesce($2, enabled), description = coalesce($3, description),
-             expires_at = CASE WHEN $4 THEN $5 ELSE expires_at END
+             expires_at = CASE WHEN $4 THEN $5 ELSE expires_at END,
+             password_hash = CASE WHEN $6 THEN $7 ELSE password_hash END
          WHERE slug = $1 RETURNING *",
     )
     .bind(&slug)
@@ -426,7 +438,9 @@ async fn change_deployment(
     .bind(change.description)
     .bind(change.expires_at.is_some())
     .bind(change.expires_at.flatten())
-    .fetch_one(&mut *db)
+    .bind(changes_password)
+    .bind(password_hash)
+    .fetch_one(&state.db)
     .await?;
     Ok(Json(deployment))
 }
@@ -587,6 +601,12 @@ async fn update_deployment(
     let deployment = owned_deployment(&mut tx, &slug, &principal.user).await?;
     let mut manifest: Manifest = parse_body(&body)?;
     manifest.validate(settings)?;
+    if manifest.password.is_some() {
+        return Err(ApiError::invalid(
+            "password",
+            "is only for new sites; change an existing site's instead",
+        ));
+    }
     let (DeploymentState::Ready, Some(served_folder)) = (deployment.state, &deployment.folder)
     else {
         return Err(ApiError::new(

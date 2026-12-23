@@ -42,7 +42,7 @@ Pipelines can't open a link, so they use a token made under Settings → API tok
 | `redoost logout` | Revoke and forget this sign-in |
 | `redoost whoami` | Show who's signed in and how much storage their sites use |
 | `redoost preview <folder\|zip\|file.html>` | Serve a site locally as it would be published, on a free port, and press Enter to open it; `--port` picks one, `--host 0.0.0.0` shares it on your network |
-| `redoost publish <folder\|zip\|file.html>` | Publish a new site; `--description` adds a note to tell it apart, `-m` says what the version changes, and `--expires` sets when it goes offline, or `never`. In a terminal, it shows a QR code of the address too |
+| `redoost publish <folder\|zip\|file.html>` | Publish a new site; `--description` adds a note to tell it apart, `-m` says what the version changes, `--expires` sets when it goes offline, or `never`, and `--password` asks visitors for a password, typed at the prompt or piped in. In a terminal, it shows a QR code of the address too |
 | `redoost publish <path> --update <slug>` | Replace a site's files, uploading only what changed, or nothing if nothing did |
 | `redoost list` | List your sites |
 | `redoost qr <slug>` | Show a QR code of a site's address, to open it on a phone |
@@ -53,6 +53,8 @@ Pipelines can't open a link, so they use a token made under Settings → API tok
 | `redoost enable <slug>...` | Put offline sites back online |
 | `redoost describe <slug> <text>` | Change a site's description, or clear it with `""` |
 | `redoost expire <slug> <when>` | Set when a site goes offline: a date, online through that day, a time, or `never` |
+| `redoost protect <slug>` | Ask visitors for a password, typed at the prompt or piped in |
+| `redoost unprotect <slug>` | Stop asking visitors for a password |
 | `redoost delete <slug>...` | Delete one or more sites |
 | `redoost update` | Install the release your server runs, with npm or Bun, whichever installed the CLI |
 

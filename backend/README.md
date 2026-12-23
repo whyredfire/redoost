@@ -66,7 +66,7 @@ API tokens act as their user. They're prefixed `rdo_`, stored only as a hash,
 and have a name, a `source` of `cli` for sign-ins or `manual` for ones made in
 the dashboard, scopes, and an optional expiry. The scopes are `read`, `publish`
 (creating, updating, completing, and cancelling uploads), and `manage`
-(enabling, disabling, describing, and deleting sites); reading comes with every
+(enabling, disabling, describing, protecting, and deleting sites); reading comes with every
 scope, and other requests get 403 without theirs. CLI sign-ins get every scope
 for 30 days. `POST /api/auth/tokens` with `{"name", "scopes", "expires_at"}`
 makes one, returning it just that once; `GET /api/auth/tokens` lists them with
@@ -94,7 +94,8 @@ account: those take the dashboard's JWT.
   An optional `slug` picks one of the addresses offered to the user, and gets
   409 once the offer lapsed or was used; without one, the server picks. An
   optional `expires_at` is when the site goes offline, a future time; without
-  it, it never does. Returns the
+  it, it never does. An optional `password` is what visitors have to enter from
+  the start, as when changing a site; updates refuse it. Returns the
   slug and one signed upload policy per file. Users whose sites would exceed
   `REDOOST_MAX_ACCOUNT_SIZE` in total get 403.
 - `GET /api/deployments`: the user's ready deployments, newest first, each
@@ -104,6 +105,12 @@ account: those take the dashboard's JWT.
   it offline or puts it online with `enabled`, or sets `expires_at`, when it
   goes offline on its own; `null` for never. Expired sites keep their files
   and versions, and come back once the expiry is moved or cleared.
+  `password`, of 8 to 128 characters or `null` for none, is what visitors
+  have to enter; it's stored as an Argon2 hash, and responses only say whether
+  there is one, as `protected`. Entering it sets a cookie on the site's address
+  for 30 days, or until the password changes. Agents and scripts can send it
+  as basic auth instead, with any username, and need no cookie. Each way in
+  allows 20 tries a minute per site.
 - `GET /api/deployments/{slug}/versions`: the site's kept versions, newest
   first, as `{"id", "created_at", "file_count", "size", "description",
   "current"}`. A manifest's optional `version_description` says what the

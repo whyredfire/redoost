@@ -26,6 +26,7 @@ import { SiteAddress } from "@/components/site-address";
 import { SiteDescription } from "@/components/site-description";
 import { SitePreview, SitePreviewSpace } from "@/components/site-preview";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { VersionList } from "@/components/version-list";
 import { api, signedInApi } from "@/lib/api";
@@ -106,6 +107,85 @@ const ExpirySection = (props: ExpirySectionProps) => {
   );
 };
 
+interface PasswordSectionProps {
+  isProtected: boolean;
+  onSave: (password: string | null) => Promise<void>;
+}
+
+const PasswordSection = (props: PasswordSectionProps) => {
+  const [password, setPassword] = createSignal("");
+  const [saving, setSaving] = createSignal(false);
+  const [error, setError] = createSignal("");
+
+  const save = async (next: string | null) => {
+    setSaving(true);
+    setError("");
+
+    try {
+      await props.onSave(next);
+      setPassword("");
+    } catch (error_) {
+      setError(errorMessage(error_));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section class="bg-card shadow-raised space-y-3 rounded-xl px-4 py-3">
+      <h2 class="font-medium">Password</h2>
+      <p class="text-muted-foreground">
+        {props.isProtected
+          ? "Visitors need the password. Changing it asks everyone again."
+          : "Anyone with the link can open it."}
+      </p>
+      <form
+        class="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(password());
+        }}
+      >
+        <Input
+          type="password"
+          autocomplete="new-password"
+          aria-label={props.isProtected ? "New password" : "Password"}
+          placeholder={props.isProtected ? "New password" : "Set a password"}
+          value={password()}
+          onInput={(event) => setPassword(event.currentTarget.value)}
+          minlength={8}
+          maxlength={128}
+          required
+          disabled={saving()}
+        />
+        <div class="flex gap-2">
+          <Show when={password()}>
+            <Button type="submit" size="sm" disabled={saving()}>
+              {saving() ? "Saving…" : "Save"}
+            </Button>
+          </Show>
+          <Show when={props.isProtected}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={saving()}
+              onClick={() => save(null)}
+            >
+              Remove password
+            </Button>
+          </Show>
+        </div>
+      </form>
+      <Show when={error()}>
+        <p role="alert" class="text-destructive">
+          {error()}
+        </p>
+      </Show>
+    </section>
+  );
+};
+
 const loadSite = (slug: string) =>
   loadSignedIn(async (token) => {
     try {
@@ -168,6 +248,9 @@ const SitePage = () => {
 
   const expire = (expires_at: string | null) =>
     change((client) => client.changeDeployment(slug(), { expires_at }));
+
+  const protect = (password: string | null) =>
+    change((client) => client.changeDeployment(slug(), { password }));
 
   const restore = (id: string) =>
     change((client) => client.restoreVersion(slug(), id));
@@ -357,7 +440,15 @@ const SitePage = () => {
                   </Show>
                 </section>
                 <Show when={shown().slug} keyed>
-                  {(_slug) => <ExpirySection site={shown()} onSave={expire} />}
+                  {(_slug) => (
+                    <>
+                      <PasswordSection
+                        isProtected={shown().protected ?? false}
+                        onSave={protect}
+                      />
+                      <ExpirySection site={shown()} onSave={expire} />
+                    </>
+                  )}
                 </Show>
                 <DangerAction
                   title="Delete site"

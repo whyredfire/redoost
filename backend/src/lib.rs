@@ -7,6 +7,7 @@ pub mod error;
 pub mod github;
 pub mod models;
 pub mod oidc;
+pub mod passwords;
 pub mod setup_bucket;
 pub mod sites;
 pub mod storage;

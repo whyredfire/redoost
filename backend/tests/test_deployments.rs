@@ -225,6 +225,31 @@ async fn create_deployment() {
 }
 
 #[tokio::test]
+async fn sites_can_start_with_a_password() {
+    let app = TestApp::start().await;
+    let token = app.new_token().await;
+    let paths = ["index.html"];
+    let asking = |password: &str| with(manifest(&paths), json!({"password": password}));
+    assert_eq!(app.post(URL, &token, asking("short")).await.status, 422);
+
+    let body = app.post(URL, &token, asking("correct horse")).await.body;
+    assert_eq!(body["protected"], true);
+    assert!(!body.to_string().contains("argon2"));
+    let site = Site {
+        token: token.clone(),
+        body,
+    };
+    upload_all(&app, &site.body).await;
+    let completed = complete(&app, &site, &paths).await;
+    assert_eq!(completed.body["protected"], true);
+    let visit = format!("/internal/sites/{}", site.body["slug"].as_str().unwrap());
+    assert_eq!(app.get(&visit, ANONYMOUS).await.status, 401);
+
+    let refused = app.put(&site.url(), &token, asking("battery staple")).await;
+    assert_eq!(refused.status, 422);
+}
+
+#[tokio::test]
 async fn create_deployment_requires_a_user() {
     let app = TestApp::start().await;
     assert_eq!(

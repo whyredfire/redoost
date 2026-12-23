@@ -100,6 +100,7 @@ interface State {
   usage: { used: number; limit: number } | null;
   versions: ReturnType<typeof versions>;
   release: { version: string } | null;
+  passwords: boolean;
 }
 
 const initialState = () => {
@@ -113,6 +114,7 @@ const initialState = () => {
     usage: { used: 3_565_158, limit: 1024 ** 3 },
     versions: versions(),
     release: null,
+    passwords: true,
   };
 
   return state;
@@ -128,8 +130,10 @@ const bulkChange = (request: Recorded) => {
   return reply(200, { [field]: found });
 };
 
-const deployment = (request: Recorded, uploadUrl: string) => {
-  const manifest: { files: { path: string }[] } = JSON.parse(request.body);
+const deployment = (state: State, request: Recorded, uploadUrl: string) => {
+  const manifest: { files: { path: string }[]; password?: string } = JSON.parse(
+    request.body
+  );
 
   const uploads = manifest.files.map((file) => ({
     path: file.path,
@@ -140,6 +144,7 @@ const deployment = (request: Recorded, uploadUrl: string) => {
     slug: "brave-otter-1a2b",
     upload_url: uploadUrl,
     uploads,
+    ...(state.passwords && { protected: Boolean(manifest.password) }),
   });
 };
 
@@ -158,8 +163,14 @@ const signedInRoutes = (state: State) =>
       "GET /config.json",
       () => reply(200, { sitesOrigin: "https://sites.test" }),
     ],
-    ["POST /api/deployments", deployment],
-    ["PUT /api/deployments/brave-otter-1a2b", deployment],
+    [
+      "POST /api/deployments",
+      (request, uploadUrl) => deployment(state, request, uploadUrl),
+    ],
+    [
+      "PUT /api/deployments/brave-otter-1a2b",
+      (request, uploadUrl) => deployment(state, request, uploadUrl),
+    ],
     [
       "GET /api/deployments/brave-otter-1a2b/files",
       () => reply(200, state.stored),
@@ -176,8 +187,12 @@ const signedInRoutes = (state: State) =>
     ],
     [
       "PATCH /api/deployments/brave-otter-1a2b",
-      (request) =>
-        reply(200, { ...JSON.parse(request.body), slug: "brave-otter-1a2b" }),
+      (request) => {
+        const { password, ...change } = JSON.parse(request.body);
+        const slug = "brave-otter-1a2b";
+
+        return reply(200, { ...change, slug, protected: Boolean(password) });
+      },
     ],
     ["DELETE /api/deployments", bulkChange],
     ["PATCH /api/deployments", bulkChange],
@@ -296,15 +311,15 @@ export const setup = () => {
     return { ...inherited, XDG_CONFIG_HOME: home, ...env };
   };
 
-  const spawn = (args: string[], env?: Record<string, string>) =>
+  const spawn = (args: string[], env?: Record<string, string>, input = "") =>
     Bun.spawn([runtime, bin, ...args, "--server", server.url], {
       env: environment(env),
-      stdin: "ignore",
+      stdin: new Blob([input]),
       stdout: "pipe",
       stderr: "pipe",
     });
 
-  const runInTerminal = async (args: string[]) => {
+  const runInTerminal = async (args: string[], typed = "") => {
     const decoder = new TextDecoder();
     let shown = "";
 
@@ -312,7 +327,11 @@ export const setup = () => {
       env: environment(),
       terminal: {
         cols: 100,
-        data: (_terminal, data) => {
+        data: (terminal, data) => {
+          if (typed && !shown) {
+            terminal.write(typed);
+          }
+
           shown += decoder.decode(data, { stream: true });
         },
       },
@@ -324,8 +343,12 @@ export const setup = () => {
     return shown.replaceAll("\r\n", "\n");
   };
 
-  const run = async (args: string[], env?: Record<string, string>) => {
-    const child = spawn(args, env);
+  const run = async (
+    args: string[],
+    env?: Record<string, string>,
+    input?: string
+  ) => {
+    const child = spawn(args, env, input);
 
     const [out, err, code] = await Promise.all([
       new Response(child.stdout).text(),

@@ -308,6 +308,38 @@ describe("publishing", () => {
     expect(patch.expires_at).toStartWith("2100-01-01T00:00:00");
   });
 
+  test("publish with a password", async () => {
+    const context = siteWith({ "index.html": "<h1>hello</h1>" });
+    const publish = ["publish", context.site, "--password"];
+
+    const piped = await context.run(publish, {}, "correct horse\n");
+    expect(piped.out).toContain("Published https://");
+    const shown = await context.runInTerminal(publish, "battery staple\r");
+    expect(shown).toContain("Published https://");
+    expect(shown).not.toContain("battery");
+
+    const sent = context.server.sent("POST /api/deployments");
+    expect(sent.map(({ password }) => password)).toEqual([
+      "correct horse",
+      "battery staple",
+    ]);
+    const update = await context.run([...publish, "-u", "brave-otter-1a2b"]);
+    expect(update.err).toContain("use redoost protect brave-otter-1a2b");
+  });
+
+  test("publish never goes public on a server without passwords", async () => {
+    const context = siteWith({ "index.html": "<h1>hello</h1>" });
+    context.server.state.passwords = false;
+    const publish = ["publish", context.site, "--password"];
+
+    const { code, err } = await context.run(publish, {}, "correct horse");
+    expect(code).toBe(1);
+    expect(err).toContain("doesn't support passwords yet");
+    expect(
+      context.server.routes().filter((route) => /s3|complete/u.test(route))
+    ).toEqual([]);
+  });
+
   test("publish with no expiry clears it", async () => {
     const context = siteWith({ "index.html": "<h1>new</h1>" });
 
@@ -571,6 +603,31 @@ describe("managing sites", () => {
     );
     expect(context.server.routes()).toEqual([
       "DELETE /api/deployments/brave-otter-1a2b/versions",
+    ]);
+  });
+
+  test("protect and unprotect", async () => {
+    const context = setup();
+    context.signIn();
+    const slug = "brave-otter-1a2b";
+    const protect = ["protect", slug];
+
+    const piped = await context.run(protect, {}, " correct horse\n");
+    expect(piped.out).toBe(`${slug} now asks visitors for the password\n`);
+
+    const shown = await context.runInTerminal(protect, "battery staple\r");
+    expect(shown).toContain("now asks visitors");
+    expect(shown).not.toContain("battery");
+
+    expect(await output(context.run(["unprotect", slug]))).toBe(
+      `${slug} is open to anyone with the link\n`
+    );
+
+    const sent = context.server.sent(`PATCH /api/deployments/${slug}`);
+    expect(sent.map(({ password }) => password)).toEqual([
+      " correct horse",
+      "battery staple",
+      null,
     ]);
   });
 

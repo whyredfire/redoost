@@ -24,6 +24,8 @@ pub struct Settings {
     pub log_level: Level,
     /// Frontend origin allowed to upload to S3
     pub app_origin: String,
+    /// Origin sites are served under, each at its own subdomain; only shown to visitors
+    pub sites_origin: Option<Url>,
     /// Version reported by /health
     pub version: String,
     /// Postgres database URL, postgres://user:password@host/db
@@ -84,6 +86,9 @@ impl Settings {
         let settings = Settings {
             log_level: parse("LOG_LEVEL", Level::INFO, |value| Ok(value.parse()?))?,
             app_origin: required("APP_ORIGIN")?,
+            sites_origin: optional("SITES_ORIGIN")
+                .map(|value| http_url("SITES_ORIGIN", &value))
+                .transpose()?,
             version: optional("VERSION").unwrap_or_else(|| "dev".into()),
             database_url: database_url(&required("DATABASE_URL")?)?,
             jwt_secret: required("JWT_SECRET")?,

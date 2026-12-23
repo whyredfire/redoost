@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, SubsecRound, Utc};
 use petname::Petnames;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sqlx::types::Json;
 use uuid::Uuid;
 
@@ -74,6 +74,10 @@ pub enum DeploymentState {
     Ready,
 }
 
+fn is_set<S: Serializer>(value: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_bool(value.is_some())
+}
+
 /// A site. Serialized without what only the API needs to know.
 #[derive(Clone, Debug, Serialize, sqlx::FromRow)]
 pub struct Deployment {
@@ -99,6 +103,9 @@ pub struct Deployment {
     pub created_at: DateTime<Utc>,
     /// When the site goes offline, if ever
     pub expires_at: Option<DateTime<Utc>>,
+    /// Hash of the password visitors need, if any; clients only learn whether there is one
+    #[serde(rename = "protected", serialize_with = "is_set")]
+    pub password_hash: Option<String>,
     /// Until when the latest upload holds the site; its policies expire then
     pub locked_until: DateTime<Utc>,
     #[serde(skip)]
@@ -307,6 +314,9 @@ pub struct Manifest {
     /// offered; picked when missing, and ignored by updates
     #[serde(default)]
     pub slug: Option<String>,
+    /// What visitors to a new site have to enter; updates refuse it
+    #[serde(default)]
+    pub password: Option<String>,
 }
 
 impl Manifest {
@@ -333,6 +343,7 @@ impl Manifest {
         self.version_description =
             description(self.version_description.take(), "version_description")?;
         ahead(self.expires_at.flatten(), "expires_at")?;
+        check_password(self.password.as_deref())?;
 
         let paths: HashSet<&str> = self.files.iter().map(|file| file.path.as_str()).collect();
         if paths.len() != count {
@@ -442,6 +453,13 @@ fn token_name(value: &str) -> ApiResult<String> {
     }
 }
 
+fn check_password(password: Option<&str>) -> ApiResult<()> {
+    if password.is_some_and(|password| !(8..=128).contains(&password.chars().count())) {
+        return Err(ApiError::invalid("password", "must be 8 to 128 characters"));
+    }
+    Ok(())
+}
+
 /// Expiries are set to a time still to come.
 fn ahead(moment: Option<DateTime<Utc>>, field: &str) -> ApiResult<()> {
     if moment.is_some_and(|moment| moment <= Utc::now()) {
@@ -478,11 +496,15 @@ pub struct DeploymentChange {
     /// When the site goes offline; null for never, and left alone when missing
     #[serde(default, deserialize_with = "present")]
     pub expires_at: Option<Option<DateTime<Utc>>>,
+    /// What visitors have to enter; null for nothing, and left alone when missing
+    #[serde(default, deserialize_with = "set")]
+    pub password: Option<Option<String>>,
 }
 
 impl DeploymentChange {
     pub fn validate(&mut self) -> ApiResult<()> {
         self.description = description(self.description.take(), "description")?;
+        check_password(self.password.as_ref().and_then(Option::as_deref))?;
         ahead(self.expires_at.flatten(), "expires_at")
     }
 }

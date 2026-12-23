@@ -20,6 +20,8 @@ export interface Deployment {
   description: string;
   created_at: string;
   expires_at: string | null;
+  /** Whether visitors need a password; missing from older servers */
+  protected?: boolean;
   locked_until: string;
 }
 
@@ -35,12 +37,16 @@ export interface SiteManifest {
   description?: string;
   version_description?: string;
   expires_at?: string | null;
+  /** What visitors have to enter; only for a new site */
+  password?: string;
 }
 
 export interface DeploymentChange {
   enabled?: boolean;
   description?: string;
   expires_at?: string | null;
+  /** What visitors have to enter, or null for nothing */
+  password?: string | null;
 }
 
 export interface StoredFile {

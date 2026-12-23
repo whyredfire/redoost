@@ -24,6 +24,7 @@ Commands:
   -m, --message <text>        what this version changes, shown in redoost versions
       --expires <when>        when the site goes offline: a date like 2026-12-31, online
                               through that day, a time like 2026-12-31T18:00, or never
+      --password              ask visitors for a password, typed at the prompt or piped in
   preview <path>              serve a folder, zip, or HTML file locally, as it would be published
       --host <host>           address to listen on; 0.0.0.0 for every network (default: 127.0.0.1)
   -p, --port <port>           port to listen on (default: a free one)
@@ -38,6 +39,8 @@ Commands:
   describe <slug> <text>      change a site's description, or "" to clear it
   expire <slug> <when>        set when a site goes offline: a date like 2026-12-31, online
                               through that day, a time like 2026-12-31T18:00, or never
+  protect <slug>              ask visitors for a password, typed at the prompt or piped in
+  unprotect <slug>            stop asking visitors for a password
   update                      update the CLI to the server's version
 
 Options:
@@ -57,6 +60,7 @@ const options = {
   description: { type: "string", short: "d" },
   message: { type: "string", short: "m" },
   expires: { type: "string" },
+  password: { type: "boolean" },
   host: { type: "string" },
   port: { type: "string", short: "p" },
 } as const;
@@ -121,15 +125,22 @@ const usages = new Map<string, Command>([
     "publish",
     {
       args: "<path>",
-      options: ["update", "description", "message", "expires"],
-      run: (context, [site = ""], values) =>
-        commands.publish(context, site, {
+      options: ["update", "description", "message", "expires", "password"],
+      run: (context, [site = ""], values) => {
+        if (values.update && values.password) {
+          throw new UsageError(
+            `--password is for new sites; use redoost protect ${values.update}`
+          );
+        }
+
+        return commands.publish(context, site, {
           ...values,
           expires:
             values.expires === undefined
               ? undefined
               : when(values.expires, "--expires <when>"),
-        }),
+        });
+      },
     },
   ],
   [
@@ -219,6 +230,22 @@ const usages = new Map<string, Command>([
       options: [],
       run: (context, [slug = "", text = ""]) =>
         commands.expire(context, slug, when(text, "<when>")),
+    },
+  ],
+  [
+    "protect",
+    {
+      args: "<slug>",
+      options: [],
+      run: (context, [slug = ""]) => commands.protect(context, slug, true),
+    },
+  ],
+  [
+    "unprotect",
+    {
+      args: "<slug>",
+      options: [],
+      run: (context, [slug = ""]) => commands.protect(context, slug, false),
     },
   ],
   ["update", { args: "", options: [], run: commands.update }],

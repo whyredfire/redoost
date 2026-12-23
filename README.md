@@ -24,7 +24,8 @@ and get a shareable address, with no build step.
 - **Sign in with Google or GitHub.** Both lead to the same account when they
   share a verified email address, and people's sites stay online for as long as they keep them.
 - **Manage your sites.** Each site has its own page, where you can update it
-  with a new version, describe it, take it offline, or delete it.
+  with a new version, describe it, put a password on it, take it offline, or
+  delete it.
 - **A command line too.** `npm install -g redoost` (or `npx redoost`, or
   `bunx redoost`) on Node.js 20 or later: `redoost login` signs in
   through a link you can open on any device, then `redoost publish ./dist`
@@ -187,6 +188,7 @@ values.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `REDOOST_APP_ORIGIN` | | Dashboard origin, allowed to upload to the bucket |
+| `REDOOST_SITES_ORIGIN` | | Origin sites are served under, shown to agents on the password page |
 | `REDOOST_LOG_LEVEL` | `info` | `error`, `warn`, `info`, `debug`, or `trace` |
 | `REDOOST_DATABASE_URL` | | Postgres database URL, `postgres://user:password@host/db` |
 | `REDOOST_S3_ENDPOINT` | | S3 endpoint used by the API |

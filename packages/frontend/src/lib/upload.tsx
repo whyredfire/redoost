@@ -76,6 +76,7 @@ interface UploadState {
   target: string | null;
   slug: string | null;
   expiresAt: string | null;
+  password: string;
   lockedUntil: string | null;
   storedFiles: StoredFile[] | null;
   description: string | null;
@@ -100,6 +101,7 @@ const useUploadState = () => {
     target: null,
     slug: null,
     expiresAt: null,
+    password: "",
     lockedUntil: null,
     storedFiles: null,
     description: null,
@@ -197,6 +199,7 @@ const useUploadState = () => {
     set("target", null);
     set("slug", null);
     set("expiresAt", null);
+    set("password", "");
     set("storedFiles", null);
     set("description", null);
     set("note", "");
@@ -315,6 +318,30 @@ const useUploadState = () => {
     set("lockedUntil", null);
   };
 
+  const createSite = async (manifest: ManifestFile[], signal: AbortSignal) => {
+    const token = publishToken();
+
+    try {
+      return await api(token).createDeployment(
+        {
+          files: manifest,
+          slug: state.slug ?? undefined,
+          description: state.description ?? undefined,
+          version_description: state.note || undefined,
+          expires_at: state.expiresAt ?? undefined,
+          password: state.password || undefined,
+        },
+        signal
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        set("slug", null);
+      }
+
+      throw error;
+    }
+  };
+
   const prepareUpdate = async (
     site: string,
     manifest: ManifestFile[],
@@ -397,33 +424,11 @@ const useUploadState = () => {
 
       if (!active) {
         set("stage", "creating");
-        let deployment: DeploymentUploads;
         const update = state.target;
 
-        if (update) {
-          deployment = await prepareUpdate(update, manifest, abort.signal);
-        } else {
-          const token = publishToken();
-
-          try {
-            deployment = await api(token).createDeployment(
-              {
-                files: manifest,
-                slug: state.slug ?? undefined,
-                description: state.description ?? undefined,
-                version_description: state.note || undefined,
-                expires_at: state.expiresAt ?? undefined,
-              },
-              abort.signal
-            );
-          } catch (error) {
-            if (error instanceof ApiError && error.status === 409) {
-              set("slug", null);
-            }
-
-            throw error;
-          }
-        }
+        const deployment = update
+          ? await prepareUpdate(update, manifest, abort.signal)
+          : await createSite(manifest, abort.signal);
 
         active = {
           deployment,
@@ -549,6 +554,7 @@ const useUploadState = () => {
       chooseTarget,
       setSlug: (value: string | null) => set("slug", value),
       setExpiresAt: (value: string | null) => set("expiresAt", value),
+      setPassword: (value: string) => set("password", value),
       setDescription: (value: string | null) => set("description", value),
       setNote: (value: string) => set("note", value),
       cancel,

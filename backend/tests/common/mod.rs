@@ -78,6 +78,7 @@ pub async fn serial() -> MutexGuard<'static, ()> {
     for (name, value) in [
         ("REDOOST_LOG_LEVEL", "info"),
         ("REDOOST_APP_ORIGIN", "http://localhost:5173"),
+        ("REDOOST_SITES_ORIGIN", "https://sites.test"),
         ("REDOOST_S3_ENDPOINT", "http://127.0.0.1:3900"),
         ("REDOOST_S3_PUBLIC_ENDPOINT", "http://127.0.0.1:3900"),
         ("REDOOST_S3_REGION", "garage"),

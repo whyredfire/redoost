@@ -5,6 +5,7 @@ import { ExpirySelect } from "@/components/expiry-select";
 import { Hint } from "@/components/hint";
 import { RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { loadToken } from "@/lib/session";
 
@@ -13,6 +14,8 @@ interface NewSiteSettingsProps {
   onSlug: (slug: string) => void;
   expiresAt: string | null;
   onExpiry: (expiresAt: string | null) => void;
+  password: string;
+  onPassword: (password: string) => void;
   disabled: boolean;
 }
 
@@ -101,6 +104,21 @@ export const NewSiteSettings = (props: NewSiteSettingsProps) => {
         <ExpirySelect
           value={props.expiresAt}
           onChange={props.onExpiry}
+          disabled={props.disabled}
+        />
+      </div>
+      <div class="space-y-1.5">
+        <label for="site-password" class="text-muted-foreground text-sm">
+          Password (optional)
+        </label>
+        <Input
+          id="site-password"
+          type="password"
+          autocomplete="new-password"
+          value={props.password}
+          onInput={(event) => props.onPassword(event.currentTarget.value)}
+          placeholder="Visitors enter it to open the site"
+          maxlength={128}
           disabled={props.disabled}
         />
       </div>

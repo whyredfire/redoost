@@ -9,7 +9,7 @@ redoost publishes a static site and gives it a shareable address, with no
 build step. It takes a finished site: a folder with `index.html` at its root, a
 .zip of one, or a single HTML file. Build the project first if it needs it.
 
-Published sites are public to anyone with the address. Before publishing, make
+Published sites are public to anyone with the address, unless they have a password. Before publishing, make
 sure the site holds no secrets, such as API keys, and no private data, and ask the
 user if you aren't sure. Dotfiles like `.env` and `.git` are left out by themselves.
 
@@ -76,6 +76,13 @@ without a file extension serve `index.html`.
   one served, to free storage.
 - `redoost describe <slug> "<text>"` changes a site's description, and `""`
   clears it.
+- `redoost protect <slug>` makes visitors enter a password, of 8 to 128
+  characters, read from stdin: `printf %s "$PASSWORD" | redoost protect <slug>`.
+  Use one the user picked or agreed to, and tell them to share it with their
+  visitors. `redoost unprotect <slug>` removes it. To protect a new site from
+  the start, so it's never public, pipe the password to
+  `redoost publish <path> --password --json` instead. To open a protected site
+  yourself, send the password as basic auth: `curl -u ":$PASSWORD" <url>`.
 - `redoost disable <slug>...` takes sites offline without deleting them, and
   `redoost enable <slug>...` puts them back. Taking a site offline can take up
   to a minute to reach visitors.

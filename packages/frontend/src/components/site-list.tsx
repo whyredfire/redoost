@@ -47,6 +47,7 @@ const SiteSummary = (props: { site: Deployment }) => {
         {props.site.suspended
           ? " · taken offline by an admin"
           : !props.site.enabled && " · offline"}
+        {props.site.protected && " · password"}
         {props.site.expires_at &&
           (expired(props.site)
             ? " · expired"
