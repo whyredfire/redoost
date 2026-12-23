@@ -1,4 +1,6 @@
+# Replaces the chart name in resource names, which start with the release name
 nameOverride: ""
+# Replaces the whole name every resource starts with
 fullnameOverride: ""
 
 # Old ReplicaSets kept per deployment, for rollbacks
@@ -12,8 +14,11 @@ sitesOrigin: https://sites.example.com
 # The two routes can attach to different listeners, since sites usually have
 # their own domain and certificate
 httpRoute:
+  # Added to both routes
   annotations: {}
+  # The dashboard, and the API under /api
   app:
+    # Gateways the route attaches to
     parentRefs:
       - name: gateway
         sectionName: https
@@ -23,6 +28,7 @@ httpRoute:
     # Gateway API filters for both rules, e.g. an ExtensionRef to a Traefik
     # compress Middleware, as the API doesn't compress its responses
     filters: []
+  # Published sites, on every subdomain of sitesOrigin
   sites:
     parentRefs:
       - name: gateway
@@ -31,13 +37,16 @@ httpRoute:
 
 # An existing Garage bucket; the setup Job enables its website endpoint and CORS
 s3:
+  # Used by the API and the jobs, inside the cluster
   endpoint: http://garage.garage.svc.cluster.local:3900
   # Browsers upload here directly
   publicEndpoint: https://s3.example.com
   # Garage's website endpoint (host:port), used by the sites Nginx
   websiteUpstream: garage.garage.svc.cluster.local:3902
+  # Must match s3_region in Garage's own config
   region: garage
   bucket: redoost-sites
+  # Needs read, write, and owner on the bucket, as the setup Job configures it
   accessKeyId: ""
   secretAccessKey: ""
   # Secret with REDOOST_S3_ACCESS_KEY_ID and REDOOST_S3_SECRET_ACCESS_KEY,
@@ -71,18 +80,22 @@ database:
   # Secret with REDOOST_DATABASE_URL, used instead of the url above
   existingSecret: ""
 
+# Also runs the migrations, the bucket setup Job, and cleanup, with the same image and resources
 api:
   image:
     repository: ghcr.io/whyredfire/redoost-api
+    # Set by each release; empty uses the chart's appVersion
     tag: 0.8.0
     pullPolicy: Always
+  # Each replica counts wrong basic auth passwords on its own, so more allow more guesses
   replicas: 1
   # error, warn, info, debug, or trace
   logLevel: info
+  # Limits for one upload
   maxFileSize: 20MiB
   maxDeploymentSize: 150MiB
   maxDeploymentFiles: 2000
-  # Total size of each user's sites
+  # Total size of each user's sites, unless an admin sets their own limit
   maxAccountSize: 500MiB
   # Versions each site keeps, counting the one being served, all counting toward
   # its owner's storage
@@ -99,6 +112,7 @@ api:
       cpu: 500m
       memory: 256Mi
 
+# Nginx serving the dashboard's static files
 frontend:
   image:
     repository: ghcr.io/whyredfire/redoost-frontend
@@ -113,11 +127,14 @@ frontend:
       cpu: 250m
       memory: 64Mi
 
+# Nginx serving published sites: it asks the API about each one, then reads its files from S3
 sites:
   image:
+    # Runs as a user other than root, as the pods require
     repository: nginxinc/nginx-unprivileged
     tag: 1.31.7-alpine-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7
     pullPolicy: IfNotPresent
+  # Each replica limits tries at the password page on its own, so more allow more guesses
   replicas: 1
   resources:
     requests:
@@ -129,6 +146,7 @@ sites:
 
 # Removes unfinished uploads past their window, and files left without a site
 cleanup:
+  # Cron syntax; runs never overlap
   schedule: "@hourly"
   # Finished runs kept, to check their logs
   successfulJobsHistoryLimit: 10

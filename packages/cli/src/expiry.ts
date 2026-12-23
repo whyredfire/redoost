@@ -69,12 +69,7 @@ const parseTime = (text: string) => {
   return new Date(utc - offset * 60_000);
 };
 
-/**
- * When a site goes offline, as the server takes it: a date like 2026-12-31 keeps
- * it online through that day, and a time like 2026-12-31T18:00 is local unless
- * it gives an offset. A local time a clock change skips moves past the change.
- * Null for anything else.
- */
+/** A date like 2026-12-31 lasts through that day; a time like 2026-12-31T18:00 is local unless it gives an offset. */
 export const expiry = (text: string) => {
   const groups = dayPattern.exec(text)?.groups;
 

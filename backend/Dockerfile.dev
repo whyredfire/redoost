@@ -9,8 +9,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY migrations ./migrations
 COPY tests ./tests
-# Installed for the one-off init and migrate services; the build also seeds the
-# api service's target volume, so its first cargo watch run is incremental
+# Installed for the one-off init and migrate services; the build also seeds the api service's target volume
 RUN cargo build --locked \
     && cp target/debug/redoost-api /usr/local/bin/
 

@@ -79,11 +79,7 @@ const json = <T>(method: string, body: T, signal?: AbortSignal) => ({
   signal,
 });
 
-/**
- * A client for a Redoost server; server is its origin, or "" for the page's own.
- * Failed requests throw ApiError, network failures fetch's TypeError, and 401s
- * are left to callers to explain.
- */
+/** server is its origin, or "" for the page's own; callers explain 401s. */
 export const createApi = ({
   server,
   token,

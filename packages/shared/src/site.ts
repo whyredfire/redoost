@@ -19,7 +19,6 @@ export interface SiteCheck {
   passed: boolean;
 }
 
-/** A file's path and size, as checked against limits before it's read. */
 export interface SizedPath {
   path: string;
   size: number;
@@ -84,10 +83,7 @@ const withoutWrappingFolder = (files: SiteFile[]) => {
   return files;
 };
 
-/**
- * The files a zip publishes; check sees their uncompressed sizes first and throws
- * to stop before anything is decompressed.
- */
+/** check sees the uncompressed sizes first, and throws to stop before anything is decompressed. */
 export const unzipSite = async (
   archive: Blob,
   check: (entries: SizedPath[]) => void
@@ -197,7 +193,6 @@ export const checkLimits = (files: UploadFile[], limits: Limits) =>
     limits
   );
 
-/** The dashboard's checklist for a selection. */
 export const siteChecks = (files: SiteFile[], limits: Limits | null) => {
   const checks: SiteCheck[] = [
     {
@@ -246,7 +241,6 @@ export const compress = async (site: SiteFile) => {
   return { path: site.path, file: packed, gzip: true };
 };
 
-/** A file's SHA-256, base64 encoded as the API expects. */
 export const digest = async (file: Blob) => {
   const contents = await file.arrayBuffer();
   const hash = await crypto.subtle.digest("SHA-256", contents);
@@ -254,7 +248,6 @@ export const digest = async (file: Blob) => {
   return btoa(String.fromCodePoint(...new Uint8Array(hash)));
 };
 
-/** Compresses and hashes files, four at a time, calling onFile as each is ready. */
 export const prepareFiles = async (
   files: SiteFile[],
   onFile?: (file: UploadFile) => void
@@ -305,7 +298,6 @@ export const sameFile = (stored: StoredFile, file: UploadFile) =>
     ? stored.original_sha256 === file.originalSha256
     : stored.sha256 === file.sha256;
 
-/** What publishing files over the stored ones would add, change, and remove. */
 export const siteChanges = (
   files: SiteFile[],
   prepared: UploadFile[],

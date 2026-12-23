@@ -49,7 +49,7 @@ spec:
           port: 8080
         {{- end }}
 ---
-# Published sites at <slug>.<sites host>
+# Published sites at <slug>.<sites host>; the sites Nginx tells them apart by hostname
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

@@ -15,6 +15,7 @@ spec:
   template:
     metadata:
       annotations:
+        # Restarts the pods when their config changes; changes to an existingSecret aren't seen here
         checksum/config: {{ include (print $.Template.BasePath "/api/configmap.yaml") . | sha256sum }}
         checksum/secret: {{ include (print $.Template.BasePath "/api/secret.yaml") . | sha256sum }}
         checksum/auth-secret: {{ include (print $.Template.BasePath "/api/auth-secret.yaml") . | sha256sum }}
@@ -26,6 +27,7 @@ spec:
       securityContext:
         {{- include "redoost.podSecurityContext" . | nindent 8 }}
       initContainers:
+        # Each replica runs it; they wait for each other, and it does nothing once up to date
         - name: migrate
           image: {{ include "redoost.image" (dict "image" .Values.api.image "context" $) }}
           imagePullPolicy: {{ .Values.api.image.pullPolicy }}

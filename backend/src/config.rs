@@ -128,7 +128,6 @@ impl Settings {
         Ok(settings)
     }
 
-    /// Whether users sign in with a provider, rather than as a dev user.
     pub fn has_provider(&self) -> bool {
         self.oidc_issuer.is_some() || self.github_client_id.is_some()
     }

@@ -30,8 +30,7 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-// The same sum as used_storage in deployments.rs, for every user at once, so
-// pages can be sorted by it; a macro, as sqlx only takes SQL built at compile time
+// The same sum as used_storage in deployments.rs; a macro, as sqlx only takes SQL built at compile time
 macro_rules! used_by_owner {
     () => {
         "SELECT owner_id, sum(size)::bigint AS used FROM (
@@ -62,9 +61,8 @@ struct UserOverview {
     created_at: DateTime<Utc>,
     /// Listed in REDOOST_ADMIN_EMAILS, so they can't be deleted here
     admin: bool,
-    /// When they last signed in or made a request, or null if never since this was recorded
+    /// When they last signed in or made a request
     last_seen_at: Option<DateTime<Utc>>,
-    /// Bytes the user's sites may use
     limit: i64,
     /// The limit an admin set, or null for the server's
     storage_limit: Option<i64>,
@@ -111,7 +109,6 @@ fn containing(text: &str) -> String {
     format!("%{escaped}%")
 }
 
-/// A page of users, most storage first.
 async fn list_users(
     State(state): State<AppState>,
     principal: Principal,
@@ -173,7 +170,6 @@ async fn list_users(
     Ok(Json(overview))
 }
 
-/// Totals for the whole server.
 async fn read_stats(State(state): State<AppState>, principal: Principal) -> ApiResult<Json<Value>> {
     principal.admin(&state.settings)?;
     let now = now();
@@ -206,7 +202,6 @@ fn site_not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "Deployment not found")
 }
 
-/// Takes any site offline or back online, as with abuse reports.
 async fn change_site(
     State(state): State<AppState>,
     principal: Principal,
@@ -269,7 +264,6 @@ async fn delete_user(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Sets how much storage the user's sites may use.
 async fn change_user(
     State(state): State<AppState>,
     principal: Principal,
@@ -287,7 +281,7 @@ async fn change_user(
     if changed.rows_affected() == 0 {
         return Err(user_not_found());
     }
-    // As the user list names them, like the other changes answering with what changed
+    // Named as the user list names them
     let limit = storage_limit.unwrap_or(state.settings.max_account_size as i64);
     Ok(Json(json!({
         "id": user_id,

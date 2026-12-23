@@ -4,8 +4,6 @@ use chrono::TimeDelta;
 use common::{remove_env, serial, set_env};
 use redoost_api::config::Settings;
 
-/// Reads settings with these variables set, or removed when None, then puts the
-/// environment back.
 fn settings_with(vars: &[(&str, Option<&str>)]) -> anyhow::Result<Settings> {
     let before: Vec<_> = vars
         .iter()

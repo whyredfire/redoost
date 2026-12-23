@@ -61,7 +61,6 @@ struct SessionClaims {
     exp: i64,
 }
 
-/// A dashboard session token for the user.
 pub fn create_token(settings: &Settings, user_id: Uuid) -> String {
     let now = Utc::now();
     let claims = SessionClaims {
@@ -79,8 +78,7 @@ pub(crate) fn sign(settings: &Settings, claims: &impl Serialize) -> String {
         .expect("HS256 signs any claims")
 }
 
-/// Claims signed with the API's secret. No leeway: a token stops working the second
-/// it expires.
+/// No leeway: a token stops working the second it expires.
 pub(crate) fn verify<T: serde::de::DeserializeOwned>(
     settings: &Settings,
     token: &str,
@@ -102,7 +100,6 @@ pub fn hash_secret(secret: &str) -> String {
     hex::encode(Sha256::digest(secret.as_bytes()))
 }
 
-/// Who a request comes from.
 pub struct Principal {
     pub user: User,
     /// The API token the request came with, or None for a dashboard session
@@ -121,7 +118,6 @@ impl Principal {
         }
     }
 
-    // Reading comes with every scope, so only publishing and managing are checked
     // Dashboard sessions only, so an admin's API token can't read every account
     pub fn admin(&self, settings: &Settings) -> ApiResult<&User> {
         let user = self.signed_in()?;
@@ -278,14 +274,12 @@ async fn delete_user(State(state): State<AppState>, principal: Principal) -> Api
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Deletes the user with all their sites.
 pub async fn delete_account(state: &AppState, user_id: Uuid) -> ApiResult<()> {
     let slugs: Vec<String> = sqlx::query_scalar("SELECT slug FROM deployment WHERE owner_id = $1")
         .bind(user_id)
         .fetch_all(&state.db)
         .await?;
-    // Files go first, outside the transaction, so a failed delete leaves the account
-    // in place to retry without holding a connection meanwhile
+    // Files go first, so a failed delete leaves the account in place to retry
     state.storage.delete_sites(&slugs).await?;
     let mut tx = state.db.begin().await?;
     sqlx::query("DELETE FROM deployment WHERE owner_id = $1")
@@ -301,7 +295,7 @@ pub async fn delete_account(state: &AppState, user_id: Uuid) -> ApiResult<()> {
     Ok(())
 }
 
-/// A token and its secret, which is handed out once and kept only as a hash.
+/// The secret is handed out once and kept only as a hash.
 async fn new_api_token(
     db: &mut PgConnection,
     user: &User,
@@ -340,7 +334,6 @@ async fn new_api_token(
     Ok((api_token, secret))
 }
 
-/// Random bytes as unpadded URL-safe base64.
 fn random_token(bytes: usize) -> String {
     let mut buffer = vec![0; bytes];
     rand::fill(&mut buffer[..]);
@@ -437,9 +430,7 @@ struct CliLoginClaims {
     exp: i64,
 }
 
-// The CLI prints a link to approve anywhere, then polls until it's approved. The
-// link's ID is signed rather than stored, so starting sign-ins, which anyone can,
-// writes nothing until a signed-in user approves one.
+// The link's ID is signed rather than stored, so starting sign-ins, which anyone can, writes nothing
 async fn start_cli_login(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
     let secret = random_token(32);
     // Whole seconds, as the ID carries it
@@ -457,7 +448,6 @@ async fn start_cli_login(State(state): State<AppState>) -> (StatusCode, Json<Val
     )
 }
 
-/// The hash of the secret a sign-in link was started with, and its expiry.
 fn read_cli_login(settings: &Settings, login_id: &str) -> ApiResult<(String, DateTime<Utc>)> {
     let mut validation = Validation::new(Algorithm::HS256);
     validation.set_audience(&[CLI_LOGIN_AUDIENCE]);
@@ -494,13 +484,10 @@ async fn approve_cli_login(
 
 #[derive(Serialize)]
 struct Token {
-    /// Bearer token for the API
     token: String,
-    /// Who the token belongs to
     user: Me,
 }
 
-/// The signed-in user, and whether they can open the admin dashboard.
 #[derive(Serialize)]
 struct Me {
     #[serde(flatten)]
@@ -522,8 +509,7 @@ async fn claim_cli_login(
     let mut body: CliLoginClaim = parse_body(&body)?;
     body.validate()?;
     let mut tx = state.db.begin().await?;
-    // Its secret is cleared as it's claimed, so it gives out one token at most; the
-    // row stays until it expires, so the link can't be approved again
+    // Cleared rather than deleted, so it gives out one token and the link can't be approved again
     let user_id: Option<Option<Uuid>> = sqlx::query_scalar(
         "UPDATE cli_login SET secret_hash = '' WHERE id = $1 AND secret_hash = $2 AND expires_at > $3
          RETURNING user_id",
@@ -543,7 +529,6 @@ async fn claim_cli_login(
             .bind(&login_id)
             .fetch_optional(&mut *tx)
             .await?;
-        // Not approved in the browser yet
         if constant_time_eq(&secret_hash, &hash_secret(&body.secret)) && stored.is_none() {
             return Ok(StatusCode::ACCEPTED.into_response());
         }
@@ -574,8 +559,7 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
             == 0
 }
 
-/// Finds or creates the user, keeping their details current. Someone new to the
-/// provider gets the account that has their email, when there is one.
+/// Someone new to the provider gets the account that has their email, when there is one.
 pub async fn sign_in_user(
     db: &PgPool,
     provider: Provider,
@@ -592,8 +576,7 @@ pub async fn sign_in_user(
             .bind(&info.sub)
             .fetch_optional(&mut *tx)
             .await?;
-    // Both emails are verified, as others aren't kept. A second account at the same
-    // provider stays separate, since its email may have changed hands
+    // Only verified emails are kept; a second account at the same provider stays separate, as its email may have changed hands
     if user_id.is_none() {
         user_id = sqlx::query_scalar(
             "SELECT id FROM users

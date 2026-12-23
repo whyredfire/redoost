@@ -18,6 +18,7 @@ spec:
         - port: 8080
   egress:
     {{- include "redoost.dnsEgress" . | nindent 4 }}
+    # Asks the API which site to serve
     - to:
         - podSelector:
             matchLabels:
@@ -25,6 +26,7 @@ spec:
               app.kubernetes.io/component: api
       ports:
         - port: 8000
+    # Reads the sites' files from Garage's website endpoint, not its S3 one
     - to:
         {{- toYaml .Values.networkPolicy.s3 | nindent 8 }}
       ports:

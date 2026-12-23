@@ -20,7 +20,6 @@ async fn migrations_create_the_schema_once() {
 
     redoost_api::migrate(&db).await.unwrap();
     let created = tables(&db).await;
-    // Running again changes nothing
     redoost_api::migrate(&db).await.unwrap();
 
     assert_eq!(tables(&db).await, created);
@@ -46,7 +45,7 @@ async fn native_schema_keeps_existing_rows() {
     let _serial = serial().await;
     let db = empty_database(&Settings::from_env().unwrap()).await;
     sqlx::migrate!().run_to(4, &db).await.unwrap();
-    // Rows as they were written before: hex user IDs and scopes as a JSON list
+    // Hex user IDs and scopes as a JSON list, which the migrations convert
     sqlx::raw_sql(
         "INSERT INTO users (id, provider, subject, created_at)
              VALUES ('0123456789abcdef0123456789abcdef', 'google', 'subject', now());
@@ -73,7 +72,6 @@ async fn native_schema_keeps_existing_rows() {
     .unwrap();
     assert_eq!(owner, "01234567-89ab-cdef-0123-456789abcdef");
     assert_eq!(scopes, ["read", "publish"]);
-    // Users from before other providers keep their account
     let identity: (String, String) =
         sqlx::query_as("SELECT subject, user_id::text FROM identity WHERE provider = 'google'")
             .fetch_one(&db)

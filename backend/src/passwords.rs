@@ -1,6 +1,4 @@
-//! Passwords visitors enter to open a site. Entering one sets a cookie on the site's
-//! own address, which Nginx hands back to the API with every request.
-//! Agents and scripts can send the password as basic auth instead.
+//! Entering a site's password sets a cookie on its own address, which Nginx hands back with every request.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -58,7 +56,6 @@ struct Tries {
     right: Option<String>,
 }
 
-// By the password's hash.
 // shortcut: counted per API process, move to Postgres when running many replicas
 static TRIES: LazyLock<Mutex<HashMap<String, Tries>>> = LazyLock::new(Mutex::default);
 
@@ -107,7 +104,6 @@ struct PassClaims {
     key: String,
 }
 
-/// What a visitor who entered the password carries, for this site only.
 pub fn new_pass(settings: &Settings, slug: &str, password_hash: &str) -> String {
     let claims = PassClaims {
         aud: PASS_AUDIENCE.into(),

@@ -10,8 +10,7 @@ use uuid::Uuid;
 use crate::config::{Provider, Settings, human_readable};
 use crate::error::{ApiError, ApiResult};
 
-/// Now, to the microsecond Postgres keeps, so times read the same before and after
-/// they're stored.
+/// To the microsecond Postgres keeps, so times read the same before and after they're stored.
 pub fn now() -> DateTime<Utc> {
     Utc::now().trunc_subsecs(6)
 }
@@ -22,9 +21,7 @@ pub fn random_hex(bytes: usize) -> String {
     hex::encode(buffer)
 }
 
-// Each publish or update uploads into its own folder, like brave-otter-1a2b/v-0123456789ab/,
-// so a site switches to it in one step. Sites from before versions served their slug's
-// root, with version folders inside it, until move_root_sites moved them.
+// Each publish or update gets a folder of its own, like brave-otter-1a2b/v-0123456789ab/, so a site switches in one step
 pub fn starts_with_version_folder(path: &str) -> bool {
     let bytes = path.as_bytes();
     bytes.len() >= 15
@@ -78,7 +75,6 @@ fn is_set<S: Serializer>(value: &Option<String>, serializer: S) -> Result<S::Ok,
     serializer.serialize_bool(value.is_some())
 }
 
-/// A site. Serialized without what only the API needs to know.
 #[derive(Clone, Debug, Serialize, sqlx::FromRow)]
 pub struct Deployment {
     /// Site subdomain
@@ -125,7 +121,6 @@ pub struct Deployment {
     pub pending_digest: Option<String>,
 }
 
-/// A file as a version recorded it when it was published.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StoredObject {
     pub sha256: Option<String>,
@@ -136,10 +131,7 @@ pub struct StoredObject {
     pub original_sha256: Option<String>,
 }
 
-/// A published version of a site, kept so an update can be undone.
-///
-/// Its files are recorded as verified when it was published, so updates and their
-/// checks never read them back from storage.
+/// Files are recorded as verified when published, so updates never read them back from storage.
 #[derive(Clone, Debug, sqlx::FromRow)]
 pub struct Version {
     pub folder: String,
@@ -212,18 +204,13 @@ pub struct User {
 }
 
 impl User {
-    /// Bytes the user's sites may use in total.
     pub fn account_limit(&self, settings: &Settings) -> i64 {
         self.storage_limit
             .unwrap_or(settings.max_account_size as i64)
     }
 }
 
-/// What a token may do. Reading comes with every scope.
-///
-/// - read: list the user's sites, their files, and their storage use
-/// - publish: create sites and update them, completing or cancelling the upload
-/// - manage: take sites offline or online, describe them, and delete them
+/// Reading comes with every scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(type_name = "token_scope", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
@@ -245,10 +232,7 @@ impl Scope {
     }
 }
 
-/// How a token was made.
-///
-/// - cli: by redoost login, named after the machine, with every scope for 30 days
-/// - manual: in the dashboard's settings, with chosen scopes and expiry
+/// Cli is made by redoost login and named after the machine, Manual in the dashboard's settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type)]
 #[sqlx(type_name = "token_source", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
@@ -257,8 +241,6 @@ pub enum TokenSource {
     Manual,
 }
 
-/// Acts as its user: made by redoost login, or by hand for pipelines. Serialized
-/// without its hash.
 #[derive(Clone, Debug, Serialize, sqlx::FromRow)]
 pub struct ApiToken {
     pub id: String,
@@ -276,8 +258,7 @@ pub struct ApiToken {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
-// Request bodies. Serde checks their shape; validate() checks what serde can't, naming
-// the field that's wrong.
+// Serde checks the shape of request bodies; validate() checks the rest, naming the field that's wrong
 
 #[derive(Deserialize)]
 pub struct ManifestFile {
@@ -366,14 +347,12 @@ impl Manifest {
         self.files.iter().map(|file| file.size).sum()
     }
 
-    /// Serve index.html for missing pages, unless the site has its own 404 page.
     pub fn spa(&self) -> bool {
         self.files.iter().all(|file| file.path != "404.html")
     }
 }
 
 impl ManifestFile {
-    /// Checks the file, saying which field is wrong and how.
     fn validate(&mut self, settings: &Settings) -> Result<(), (&'static str, String)> {
         validate_path(&self.path).map_err(|msg| ("path", msg.to_owned()))?;
         if self.size < 0 {
@@ -403,7 +382,6 @@ impl ManifestFile {
 
 const SHA256_PATTERN: &str = "must be a base64-encoded SHA-256 digest";
 
-/// A base64-encoded SHA-256 digest, as S3 takes it.
 fn is_sha256(digest: &str) -> bool {
     digest.len() == 44
         && digest.ends_with('=')
@@ -432,8 +410,7 @@ fn printable(c: char) -> bool {
         || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}'))
 }
 
-/// A note to tell sites or versions apart, short enough to show in a list next to
-/// the site's address.
+/// Short enough to show in a list next to the site's address.
 fn description(value: Option<String>, field: &str) -> ApiResult<Option<String>> {
     let Some(value) = value else { return Ok(None) };
     let value = value.trim().to_owned();
@@ -443,7 +420,6 @@ fn description(value: Option<String>, field: &str) -> ApiResult<Option<String>> 
     Ok(Some(value))
 }
 
-/// A token's name, like GitHub Actions.
 fn token_name(value: &str) -> ApiResult<String> {
     let value = value.trim();
     match value.chars().count() {
@@ -460,7 +436,6 @@ fn check_password(password: Option<&str>) -> ApiResult<()> {
     Ok(())
 }
 
-/// Expiries are set to a time still to come.
 fn ahead(moment: Option<DateTime<Utc>>, field: &str) -> ApiResult<()> {
     if moment.is_some_and(|moment| moment <= Utc::now()) {
         return Err(ApiError::invalid(field, "must be in the future"));
@@ -509,7 +484,6 @@ impl DeploymentChange {
     }
 }
 
-/// What an admin changes about a user.
 #[derive(Deserialize)]
 pub struct UserChange {
     /// Bytes the user's sites may use; null for the server's limit
@@ -518,7 +492,6 @@ pub struct UserChange {
 }
 
 impl UserChange {
-    /// The limit to store, None for the server's.
     pub fn validate(self) -> ApiResult<Option<i64>> {
         match self.storage_limit {
             None => Err(ApiError::invalid(
@@ -575,7 +548,6 @@ impl ApiTokenCreate {
                 "must include at least one scope",
             ));
         }
-        // Repeats are dropped, keeping the order they came in
         let mut seen = HashSet::new();
         self.scopes.retain(|scope| seen.insert(*scope));
         ahead(self.expires_at, "expires_at")

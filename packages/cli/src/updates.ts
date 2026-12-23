@@ -30,7 +30,6 @@ const reportsVersion = (body: unknown): body is { version: string } =>
   "version" in body &&
   typeof body.version === "string";
 
-/** The version the server's /api/version reports, or null if it can't be read. */
 export const serverVersion = async (server: string) => {
   try {
     const response = await fetch(`${server}/api/version`, {
@@ -57,7 +56,6 @@ const isFresh = (
   (entry.version === null || typeof entry.version === "string") &&
   now() - entry.checked < checkEvery;
 
-/** The server's version, asking it at most daily and remembering the answer in cache. */
 export const cachedServerVersion = async (server: string, cache: string) => {
   const checked = await readFile(cache, "utf-8")
     .then(JSON.parse)
@@ -83,7 +81,6 @@ export const cachedServerVersion = async (server: string, cache: string) => {
   return found;
 };
 
-/** The server's release, if it's newer than this CLI. */
 export const newerRelease = (available: string | null) => {
   const theirs = available ? release(available) : null;
   const ours = release(version);
@@ -113,7 +110,6 @@ export const notify = async (server: string) => {
 
 export type Manager = "npm" | "bun";
 
-/** Where each package manager keeps global packages, as real paths. */
 export type Roots = Record<Manager, string | null>;
 
 /** The package manager whose global packages hold script, so update reinstalls it the same way. */

@@ -24,11 +24,9 @@ use sha2::Sha256;
 use crate::config::Settings;
 use crate::models::{ManifestFile, StoredObject, random_hex};
 
-// Requests a client sends at once; the rest wait their turn rather than for a
-// connection, which would count against the timeouts
+// The rest wait their turn, as waiting for a connection would count against the timeouts
 pub const CONCURRENCY: usize = 32;
 
-/// Like join_all, with at most `limit` running at once, failing on the first error.
 pub fn limited<T, F: Future<Output = Result<T>>>(
     calls: impl IntoIterator<Item = F>,
     limit: usize,
@@ -58,7 +56,6 @@ pub fn new_folder(slug: &str) -> String {
     format!("{slug}/v-{}/", random_hex(6))
 }
 
-/// The bucket that holds every site's files, under folders named after their slugs.
 #[derive(Clone)]
 pub struct Storage {
     pub client: Client,
@@ -79,8 +76,7 @@ impl Storage {
                 "redoost",
             ))
             .force_path_style(true)
-            // Fails within the gateway's 60 seconds rather than hanging on S3:
-            // three tries at 15 seconds stay under it
+            // Three tries at 15 seconds fail within the gateway's 60 rather than hanging on S3
             .timeout_config(
                 TimeoutConfig::builder()
                     .connect_timeout(Duration::from_secs(5))
@@ -178,14 +174,12 @@ impl Storage {
         }
     }
 
-    /// A folder's files, by path inside it. Listings leave out checksums, so every
-    /// file is read with HeadObject.
+    /// Listings leave out checksums, so every file is read with HeadObject.
     pub async fn read_objects(&self, folder: &str) -> Result<BTreeMap<String, StoredObject>> {
         let keys = self.list_keys(folder).await?;
         self.read_files(folder, &keys).await
     }
 
-    /// These keys' files, by path inside the folder they're in.
     pub async fn read_files(
         &self,
         folder: &str,
@@ -199,8 +193,7 @@ impl Storage {
             .collect())
     }
 
-    /// The bucket's site folders, a listing page (up to 1000) at a time, starting
-    /// after the token the page before gave.
+    /// A listing page (up to 1000) at a time, starting after the token the page before gave.
     pub async fn slug_page(&self, after: Option<String>) -> Result<(Vec<String>, Option<String>)> {
         let page = self
             .client
@@ -276,13 +269,10 @@ const KEY_UNESCAPED: &AsciiSet = &NON_ALPHANUMERIC
 
 #[derive(Serialize)]
 pub struct UploadPolicy {
-    /// Path from the manifest
     pub path: String,
-    /// Form fields to send before the file
     pub fields: Map<String, Value>,
 }
 
-/// Signs a browser upload (an S3 POST policy) for each file, returning where to POST them.
 pub fn sign_uploads(
     settings: &Settings,
     folder: &str,
@@ -319,8 +309,7 @@ pub fn sign_uploads(
     (url, uploads)
 }
 
-/// The form fields of a SigV4 POST policy, as boto3's generate_presigned_post makes
-/// them: the given fields, which the policy requires as they are, and an exact size.
+/// As boto3's generate_presigned_post makes them: the given fields as they are, and an exact size.
 fn presigned_post(
     settings: &Settings,
     now: DateTime<Utc>,
@@ -367,7 +356,6 @@ fn presigned_post(
     form
 }
 
-/// SigV4's signature over a POST policy, with the key derived for the day and region.
 fn signature(settings: &Settings, date: &str, policy: &str) -> String {
     let secret = format!("AWS4{}", settings.s3_secret_access_key);
     let mut key = hmac(secret.as_bytes(), date);

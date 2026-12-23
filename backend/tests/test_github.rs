@@ -4,7 +4,6 @@ use axum::http::StatusCode;
 use common::{ANONYMOUS, FakeProvider, TestApp, sign_in, sign_in_with_github};
 use serde_json::{Value, json};
 
-/// The API, with Google and GitHub sign-in served by a fake.
 async fn accounts() -> (TestApp, FakeProvider) {
     let provider = FakeProvider::start().await;
     let app = TestApp::start_with(|settings| {
@@ -82,7 +81,6 @@ async fn a_verified_email_is_one_account() {
     assert_eq!(github["id"], google);
     assert_eq!(github["provider"], "github");
 
-    // Still the same account once the emails differ
     set_ada(&provider, "ada@example.org", true);
     assert_eq!(sign_in_with_github(&app).await.body["user"]["id"], google);
     assert_eq!(sign_in(&app).await.body["user"]["id"], google);
@@ -141,7 +139,6 @@ async fn failed_github_sign_ins() {
     let mut app = TestApp::start_with(|settings| provider.configure_github(settings)).await;
     assert_eq!(sign_in_with_github(&app).await.status, 400);
 
-    // Nor when only the OIDC provider is set up
     app.reconfigure(|settings| {
         provider.configure(settings);
         settings.github_client_id = None;

@@ -32,11 +32,9 @@ use crate::error::ApiError;
 use crate::oidc::OidcMetadata;
 use crate::storage::Storage;
 
-// Bodies are read before requests are authenticated, so anyone could send a huge one;
-// a manifest at the default file limit, with long paths, is a few MiB
+// Bodies are read before authenticating, so anyone could send a huge one; the largest real manifests are a few MiB
 pub const MAX_BODY_SIZE: usize = 8 * 1024 * 1024;
 
-/// What every request handler shares.
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
@@ -80,8 +78,7 @@ pub fn app(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// Brings the database schema up to date. Replicas can all run it at once, as each
-/// waits for the others' lock.
+/// Replicas can all run it at once, as each waits for the others' lock.
 pub async fn migrate(db: &PgPool) -> Result<()> {
     sqlx::migrate!().run(db).await?;
     Ok(())
@@ -107,7 +104,7 @@ async fn log_request(request: Request, next: Next) -> Response {
     response
 }
 
-/// Whether the database and S3 are reachable, and the deployed version, like 0.6.1-3-g1a2b3c4.
+/// The version looks like 0.6.1-3-g1a2b3c4.
 async fn health(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
     let database = async {
         sqlx::query("SELECT 1")

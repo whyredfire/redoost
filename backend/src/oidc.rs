@@ -12,17 +12,13 @@ pub struct OidcError(pub &'static str);
 
 #[derive(Clone, Deserialize)]
 pub struct OidcMetadata {
-    /// Where sign-in starts
     pub authorization_endpoint: String,
-    /// Where codes are exchanged
     pub token_endpoint: String,
-    /// Where the user is read from
     pub userinfo_endpoint: String,
 }
 
 #[derive(Debug, PartialEq, Deserialize)]
 pub struct UserInfo {
-    /// The provider's stable ID for the user
     pub sub: String,
     #[serde(default)]
     pub email: Option<String>,
@@ -50,8 +46,7 @@ fn flag<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Er
 }
 
 impl UserInfo {
-    // Shown as an image, so only addresses a browser fetches over TLS are kept;
-    // and admins are found by email, so only addresses the provider verified are kept
+    // Browsers fetch the picture, so only over TLS; admins are found by email, so only verified ones
     pub(crate) fn keep_trusted(mut self) -> UserInfo {
         self.picture = self
             .picture
@@ -71,7 +66,6 @@ pub(crate) fn client() -> Result<reqwest::Client> {
         .build()?)
 }
 
-/// The provider's configuration, read once and kept for the life of the API.
 async fn discover(state: &AppState, http: &reqwest::Client) -> Result<OidcMetadata> {
     let metadata = state.oidc_metadata.get_or_try_init(|| async {
         let issuer = state
@@ -96,7 +90,6 @@ pub async fn read_metadata(state: &AppState) -> Result<OidcMetadata, OidcError> 
         .map_err(|_| OidcError("Couldn't read the provider's configuration"))
 }
 
-/// The access token this request gets from a token endpoint.
 pub(crate) async fn access_token(request: reqwest::RequestBuilder) -> Result<String> {
     // GitHub answers with a form unless asked for JSON
     let request = request.header(reqwest::header::ACCEPT, "application/json");

@@ -24,7 +24,6 @@ pub fn router() -> Router<AppState> {
         )
 }
 
-/// The site, if visitors can reach it.
 async fn online_site(state: &AppState, slug: &str) -> ApiResult<Deployment> {
     find_deployment(&mut *state.db.acquire().await?, slug)
         .await?
@@ -63,7 +62,6 @@ async fn resolve_site(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let deployment = online_site(&state, &slug).await?;
-    // The version folder being served, which changes when an update completes
     let Some(folder) = deployment.folder else {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Site not available"));
     };
@@ -104,8 +102,7 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
         .unwrap_or("")
 }
 
-/// Where to go on the site once the password is right. Browsers read `//host` and
-/// `/\host` as other sites, so those lead to the home page instead.
+/// Browsers read `//host` and `/\host` as other sites, so those lead to the home page instead.
 fn local_path(to: &str) -> &str {
     let local = to.starts_with('/')
         && !to.starts_with("//")

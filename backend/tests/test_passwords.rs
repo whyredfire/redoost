@@ -9,7 +9,6 @@ use uuid::Uuid;
 
 const PASSWORD: &str = "correct horse";
 
-/// A published site of a new user's, and the user's token.
 async fn site(app: &TestApp, slug: &str) -> String {
     let user = Uuid::new_v4();
     sqlx::query(
@@ -37,7 +36,6 @@ async fn set_password(app: &TestApp, slug: &str, token: &str, password: Value) -
     app.patch(&url, token, json!({"password": password})).await
 }
 
-/// What Nginx is told about a visitor with this pass.
 async fn resolve(app: &TestApp, slug: &str, pass: &str) -> reqwest::Response {
     let url = format!("{}/internal/sites/{slug}", app.url);
     let request = app.http.get(url).header("X-Site-Pass", pass);
@@ -75,7 +73,6 @@ async fn visitors_need_the_password() {
     assert!(!changed.body.to_string().contains("argon2"));
     assert_eq!(resolve(&app, slug, "").await.status(), 401);
     assert_eq!(resolve(&app, slug, "nonsense").await.status(), 401);
-    // A dashboard session isn't a pass, even the owner's
     assert_eq!(resolve(&app, slug, &token).await.status(), 401);
 
     let wrong = enter(&app, slug, "wrong password", "/docs?a=1&b=\"2\"").await;
@@ -94,7 +91,6 @@ async fn visitors_need_the_password() {
     let resolved = resolve(&app, slug, &pass).await;
     assert_eq!(resolved.status(), 204);
     assert_eq!(resolved.headers()["x-site-private"], "1");
-    // Nor is a pass a session
     assert_eq!(app.get("/api/auth/me", &pass).await.status, 401);
 }
 
@@ -111,7 +107,6 @@ async fn passes_are_for_one_site_and_password() {
     assert_eq!(resolve(&app, slug, &pass).await.status(), 204);
     assert_eq!(resolve(&app, other, &pass).await.status(), 401);
 
-    // Setting the same password again ends earlier passes too
     set_password(&app, slug, &token, json!(PASSWORD)).await;
     assert_eq!(resolve(&app, slug, &pass).await.status(), 401);
 
@@ -137,7 +132,6 @@ async fn basic_auth_opens_a_site_without_a_pass() {
         request.send().await.unwrap()
     };
 
-    // Right ones don't count as tries, even all at once
     let mut right = JoinSet::new();
     for _ in 0..30 {
         let url = format!("{}/internal/sites/{slug}", app.url);
@@ -154,7 +148,6 @@ async fn basic_auth_opens_a_site_without_a_pass() {
         assert!(!wrong.headers().contains_key("www-authenticate"));
         assert!(!wrong.headers().contains_key("x-site-slow"));
     }
-    // Then not even the right one is checked, until the minute is over
     let slow = open(PASSWORD).await;
     assert_eq!(slow.status(), 401);
     assert_eq!(slow.headers()["x-site-slow"], "1");
@@ -183,7 +176,6 @@ async fn other_changes_keep_the_password() {
     assert_eq!(resolve(&app, slug, "").await.status(), 401);
 
     app.patch(&url, &token, json!({"enabled": false})).await;
-    // Offline sites don't ask
     let page = format!("/internal/sites/{slug}/password");
     assert_eq!(app.get(&page, ANONYMOUS).await.status, 403);
 }

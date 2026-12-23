@@ -29,7 +29,6 @@ const loadAuthConfig = async () => {
 
 const [user, setUser] = createSignal<User | null>(null);
 
-/** Who's signed in, once /me has answered. */
 export const signedInUser = user;
 
 const saveSignIn = (signedIn: SignedIn) => {
@@ -58,7 +57,6 @@ const checkToken = async () => {
 
 const [config, setConfig] = createSignal<AuthConfig | null>(null);
 
-/** How people sign in; null until the API answers. */
 export const authConfig = config;
 
 const configured = (loaded: AuthConfig | null) =>

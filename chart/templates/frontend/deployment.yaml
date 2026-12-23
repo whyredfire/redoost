@@ -15,6 +15,7 @@ spec:
   template:
     metadata:
       annotations:
+        # Restarts the pods when their config changes, which Kubernetes doesn't do by itself
         checksum/config: {{ include (print $.Template.BasePath "/frontend/configmap.yaml") . | sha256sum }}
       labels:
         {{- include "redoost.labels" . | nindent 8 }}

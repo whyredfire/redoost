@@ -1,5 +1,4 @@
-# The frontend image builds from packages/; it needs the workspace's lockfile,
-# shared/, and every workspace's package.json for the lockfile to match
+# The lockfile only matches with every workspace's package.json
 *
 !package.json
 !bun.lock

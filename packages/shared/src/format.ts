@@ -19,7 +19,6 @@ export const formatBytes = (bytes: number) => {
   return `${Number((bytes / 1024 ** 4).toFixed(1))} TiB`;
 };
 
-/** A site's address under the server's sites origin, or null without one. */
 export const siteUrl = (sitesOrigin: string | null, slug: string) => {
   if (!sitesOrigin) {
     return null;

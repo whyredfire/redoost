@@ -14,7 +14,6 @@ fn manifest() -> Value {
     json!({"files": [{"path": "index.html", "size": 1, "sha256": digest(CONTENT)}]})
 }
 
-/// Starts a site, uploading its file but leaving it unpublished.
 async fn start_site(app: &TestApp, token: &str) -> Value {
     let created = app.post("/api/deployments", token, manifest()).await;
     assert_eq!(created.status, 201);
@@ -80,7 +79,6 @@ async fn dev_sign_in() {
         - Utc::now().timestamp();
     assert!(Duration::days(29).num_seconds() < expires_in);
     assert!(expires_in <= Duration::days(30).num_seconds());
-    // Signing in again finds the same dev user
     let again = app.post("/api/auth/dev", ANONYMOUS, Value::Null).await.body;
     assert_eq!(again["user"]["id"], body["user"]["id"]);
     let me = app
@@ -174,7 +172,6 @@ async fn deleting_an_account_removes_its_sites() {
     assert_eq!(response.status, 204);
     assert!(app.keys(&format!("{published}/")).await.is_empty());
     assert!(app.keys(&format!("{uploading}/")).await.is_empty());
-    // Its tokens stop working, and other users keep their sites
     assert_eq!(app.get("/api/auth/me", &token).await.status, 401);
     let kept_url = format!("/api/deployments/{kept}");
     assert_eq!(app.get(&kept_url, &other).await.status, 200);
@@ -233,7 +230,6 @@ async fn api_tokens_publish_without_signing_in() {
     let published = app.post("/api/deployments", api_token, manifest()).await;
     assert_eq!(published.status, 201);
 
-    // Listed without the token itself, which was shown once
     let listed = app.get("/api/auth/tokens", &token).await.body;
     let listed = listed.as_array().unwrap();
     assert_eq!(listed.len(), 1);
@@ -259,7 +255,6 @@ async fn api_tokens_need_a_name_and_scopes() {
             "{invalid}"
         );
     }
-    // Repeats are dropped
     let response = create_api_token(&app, &token, json!({"scopes": ["read", "read"]})).await;
     assert_eq!(response.body["scopes"], json!(["read"]));
 }
@@ -276,7 +271,6 @@ async fn api_tokens_are_held_to_their_scopes() {
     let manager = with_scope("manage").await;
     let reader = with_scope("read").await;
 
-    // Reading comes with every scope
     for api_token in [&publisher, &manager, &reader] {
         assert_eq!(app.get("/api/deployments", api_token).await.status, 200);
         assert_eq!(
@@ -344,7 +338,6 @@ async fn revoked_api_tokens_stop_working() {
     let created = create_api_token(&app, &token, json!({})).await.body;
     let url = format!("/api/auth/tokens/{}", created["id"].as_str().unwrap());
 
-    // Only its owner can revoke it
     assert_eq!(app.delete(&url, &app.new_token().await).await.status, 404);
     assert_eq!(app.delete(&url, &token).await.status, 204);
     assert_eq!(app.delete(&url, &token).await.status, 404);
@@ -411,7 +404,6 @@ async fn cli_sign_in() {
     let app = TestApp::start().await;
     let token = app.new_token().await;
     let login = start_cli_login(&app).await;
-    // Pending until it's approved in the browser
     assert_eq!(claim(&app, &login).await.status, 202);
 
     assert_eq!(approve(&app, &login, &token).await.status, 204);
@@ -421,7 +413,6 @@ async fn cli_sign_in() {
     assert!(cli_token.starts_with("rdo_"));
     let me = app.get("/api/auth/me", cli_token).await;
     assert_eq!(me.body["id"], user_id(&token));
-    // Each link signs in once
     assert_eq!(claim(&app, &login).await.status, 404);
     // A link's ID is signed like a session token, but never works as one
     assert_eq!(
@@ -477,7 +468,6 @@ async fn cli_sign_ins_are_tokens_the_dashboard_can_revoke() {
     let expires_in = time(&listed["expires_at"]) - Utc::now();
     assert!(Duration::days(29) < expires_in && expires_in <= Duration::days(30));
 
-    // The CLI signs itself out, while a browser session has nothing to revoke
     assert_eq!(
         app.delete("/api/auth/tokens/current", &token).await.status,
         204
@@ -576,18 +566,15 @@ async fn deleting_an_account_removes_its_cli_sign_ins() {
     approve(&app, &login, &token).await;
 
     assert_eq!(app.delete("/api/auth/me", &token).await.status, 204);
-    // Back to waiting for approval, so it never gives out a token
     assert_eq!(claim(&app, &login).await.status, 202);
 }
 
-/// The API, signing users in with a fake OIDC provider.
 async fn accounts() -> (TestApp, FakeProvider) {
     let provider = FakeProvider::start().await;
     let app = TestApp::start_with(|settings| provider.configure(settings)).await;
     (app, provider)
 }
 
-/// Signs in as Ada, with these changes to what the provider says about her.
 async fn sign_in_as(app: &TestApp, provider: &FakeProvider, changes: Value) -> Reply {
     let mut user = json!({
         "sub": "subject-1",
@@ -690,7 +677,6 @@ async fn signing_in_again_finds_the_same_user() {
         .clone();
 
     assert_eq!(again["id"], first["id"]);
-    // Profile details follow the provider
     assert_eq!(again["email"], "ada@example.org");
     assert_ne!(other["id"], first["id"]);
     let removed = sign_in_as(&app, &provider, json!({"picture": null}))
@@ -723,7 +709,6 @@ async fn signing_in_again_keeps_details_current() {
     assert_eq!(second["id"], first["id"]);
     assert_eq!(second["email"], "new@example.com");
     let first_created = created_at(&first["id"]).await;
-    // The row was updated, not made again
     assert_eq!(created_at(&second["id"]).await, first_created);
 }
 

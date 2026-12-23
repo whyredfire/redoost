@@ -2,7 +2,6 @@ import { useRouter } from "@tanstack/solid-router";
 
 import { Button } from "@/components/ui/button";
 
-/** A route's error, with a way to load it again. */
 export const LoadError = (props: { message: string }) => {
   const router = useRouter();
 

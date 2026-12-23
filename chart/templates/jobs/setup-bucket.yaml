@@ -6,6 +6,7 @@ metadata:
     {{- include "redoost.labels" . | nindent 4 }}
     app.kubernetes.io/component: setup-bucket
   annotations:
+    # A Job can't be changed once it's created, so each release replaces it
     helm.sh/hook: post-install,post-upgrade
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:

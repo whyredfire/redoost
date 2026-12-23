@@ -7,6 +7,7 @@ metadata:
     app.kubernetes.io/component: cleanup
 spec:
   schedule: {{ .Values.cleanup.schedule | quote }}
+  # A slow run would otherwise overlap with the next and delete the same files
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: {{ .Values.cleanup.successfulJobsHistoryLimit }}
   failedJobsHistoryLimit: {{ .Values.cleanup.failedJobsHistoryLimit }}

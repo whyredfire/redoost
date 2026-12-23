@@ -20,7 +20,7 @@ export interface Deployment {
   description: string;
   created_at: string;
   expires_at: string | null;
-  /** Whether visitors need a password; missing from older servers */
+  /** Whether visitors need a password */
   protected?: boolean;
   locked_until: string;
 }
@@ -30,7 +30,7 @@ export type DeploymentUploads = Deployment & {
   uploads: { path: string; fields: Record<string, string> }[];
 };
 
-/** What creating, updating or completing a site sends; left out, a field keeps its value. */
+/** Left out, a field keeps its value. */
 export interface SiteManifest {
   files: ManifestFile[];
   slug?: string;
@@ -108,7 +108,6 @@ export interface ProviderConfig {
 
 export interface AuthConfig {
   oidc: ProviderConfig | null;
-  /** Missing from servers older than GitHub sign-in */
   github?: ProviderConfig | null;
   dev: boolean;
 }
@@ -167,7 +166,6 @@ export interface ServerVersion {
   version: string;
 }
 
-/** What the dashboard serves at /config.json. */
 export interface DashboardConfig {
   sitesOrigin: string | null;
 }

@@ -8,7 +8,6 @@ import { readSite } from "./files";
 
 const cli = path.join(import.meta.dir, "..");
 
-/** The bundle that gets published, built fresh for the tests. */
 export const bin = path.join(cli, "dist", "redoost.js");
 
 /** What runs the CLI under test: Bun, unless REDOOST_TEST_RUNTIME names another, like node. */
@@ -24,7 +23,6 @@ const scratch = mkdtempSync(path.join(tmpdir(), "redoost-tests-"));
 
 process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
 
-/** A new empty folder, removed once the tests end. */
 export const folder = () => mkdtempSync(path.join(scratch, "case-"));
 
 export const user = () => ({
@@ -34,7 +32,6 @@ export const user = () => ({
   name: "Ada",
 });
 
-/** A request the fake server received. */
 export interface Recorded {
   method: string;
   path: string;
@@ -258,7 +255,6 @@ const handle = (state: State, request: Recorded, uploadUrl: string) => {
   );
 };
 
-/** The redoost API and S3 in one, recording what the CLI sends; tests change its state to stage what they need. */
 export const fakeServer = () => {
   const state = initialState();
 
@@ -295,7 +291,6 @@ export const fakeServer = () => {
   };
 };
 
-/** The fake server and a config folder of its own, to run the CLI against. */
 export const setup = () => {
   const server = fakeServer();
   const home = folder();
@@ -402,7 +397,6 @@ export const writeFiles = (root: string, files: Record<string, string>) => {
   }
 };
 
-/** What the server stores for a site already published from this folder. */
 export const storedSite = async (site: string) => {
   const files = await prepareFiles(await readSite(site));
 

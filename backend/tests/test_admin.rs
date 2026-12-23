@@ -11,7 +11,6 @@ async fn dev_token(app: &TestApp) -> String {
     body["token"].as_str().unwrap().to_string()
 }
 
-/// Starts the API with the dev user as its admin, and signs them in.
 async fn with_admin() -> (TestApp, String) {
     let app = TestApp::start_with(|settings| {
         settings.admin_emails = vec!["dev@localhost".into()];
@@ -87,7 +86,6 @@ async fn admins_take_any_site_offline_and_delete_it() {
     assert_eq!(offline.status, 200);
     assert_eq!(offline.body["suspended"], json!(true));
     assert_eq!(app.get(&served, ANONYMOUS).await.status, 403);
-    // Its owner can't put it back
     let owned = format!("/api/deployments/{slug}");
     let turned = app.patch(&owned, &other, json!({"enabled": true})).await;
     assert_eq!(turned.status, 200);
@@ -152,7 +150,6 @@ async fn admins_change_storage_limits() {
     let user = format!("/api/admin/users/{id}");
     let default = json!(app.settings().max_account_size);
 
-    // One byte is less than any site, so publishing is refused
     let changed = app.patch(&user, &admin, json!({"storage_limit": 0})).await;
     assert_eq!(changed.status, 200);
     assert_eq!(
@@ -176,7 +173,6 @@ async fn admins_change_storage_limits() {
         (json!(0), json!(0))
     );
 
-    // Null goes back to the server's limit
     let reset = app
         .patch(&user, &admin, json!({"storage_limit": null}))
         .await;
@@ -226,7 +222,6 @@ async fn admins_search_and_page_through_users() {
     assert_eq!(first["total"], json!(52));
     assert_eq!(first["page_size"], json!(50));
     assert_eq!(first["users"].as_array().unwrap().len(), 50);
-    // Most storage first
     assert_eq!(first["users"][0]["sites"][0]["slug"], json!(slug));
     let second = app.get("/api/admin/users?page=2", &admin).await.body;
     assert_eq!(second["users"].as_array().unwrap().len(), 2);
@@ -241,7 +236,6 @@ async fn admins_search_and_page_through_users() {
     assert_eq!(by_slug["users"][0]["sites"][0]["slug"], json!(slug));
     let by_email = app.get("/api/admin/users?q=DEV%40local", &admin).await.body;
     assert_eq!(by_email["users"][0]["email"], json!("dev@localhost"));
-    // Wildcards are matched literally
     let wildcard = app.get("/api/admin/users?q=%25", &admin).await.body;
     assert_eq!(wildcard["total"], json!(0));
 

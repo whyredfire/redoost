@@ -7,7 +7,6 @@ import { loadToken } from "./session";
 export const api = (token?: string | null) =>
   createApi({ server: "", token: token ?? undefined });
 
-/** The API as the signed-in user, for something they asked to do. */
 export const signedInApi = () => {
   const token = loadToken();
 

@@ -52,7 +52,6 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use tokio::sync::MutexGuard;
 
-/// Sends no Authorization header.
 pub const ANONYMOUS: &str = "";
 /// Nothing listens here, so requests to it fail at once.
 pub fn unreachable() -> url::Url {
@@ -62,7 +61,6 @@ pub fn unreachable() -> url::Url {
 // Tests share one database and bucket, so they take turns
 static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Waits for the other tests to finish, then sets the environment up for the next.
 pub async fn serial() -> MutexGuard<'static, ()> {
     let guard = SERIAL.lock().await;
     let Ok(database_url) = std::env::var("REDOOST_TEST_DATABASE_URL") else {
@@ -91,7 +89,6 @@ pub async fn serial() -> MutexGuard<'static, ()> {
             set_env(name, value);
         }
     }
-    // Tests use dev sign-in, and report a development build
     for name in [
         "REDOOST_OIDC_ISSUER",
         "REDOOST_GITHUB_CLIENT_ID",
@@ -117,7 +114,6 @@ pub fn remove_env(name: &str) {
     unsafe { std::env::remove_var(name) }
 }
 
-/// Connects to the test database and drops everything in it.
 pub async fn empty_database(settings: &Settings) -> PgPool {
     let db = PgPool::connect(&settings.database_url)
         .await
@@ -129,20 +125,15 @@ pub async fn empty_database(settings: &Settings) -> PgPool {
     db
 }
 
-/// The API, running on a port of its own, with an empty database and bucket.
 pub struct TestApp {
-    /// Where the API listens, like http://127.0.0.1:52345
     pub url: String,
     pub state: AppState,
-    /// For reading and changing rows the API doesn't expose
     pub db: PgPool,
-    /// For reading and changing what Garage stores
     pub s3: aws_sdk_s3::Client,
     pub http: reqwest::Client,
     _serial: MutexGuard<'static, ()>,
 }
 
-/// An API response, with its body parsed as JSON when it is JSON.
 #[derive(Debug)]
 pub struct Reply {
     pub status: u16,
@@ -161,7 +152,6 @@ impl TestApp {
         TestApp::start_with(|_| {}).await
     }
 
-    /// Starts the API with changed settings.
     pub async fn start_with(change: impl FnOnce(&mut Settings)) -> TestApp {
         let serial = serial().await;
         let mut settings = Settings::from_env().unwrap();
@@ -185,8 +175,6 @@ impl TestApp {
         }
     }
 
-    /// Restarts the API with changed settings, keeping its database and bucket, for
-    /// tests that change settings halfway through.
     pub async fn reconfigure(&mut self, change: impl FnOnce(&mut Settings)) {
         let mut settings = (*self.state.settings).clone();
         change(&mut settings);
@@ -198,8 +186,6 @@ impl TestApp {
         &self.state.settings
     }
 
-    /// Sends a request, with a bearer token unless it's ANONYMOUS, and a JSON body
-    /// unless it's null.
     pub async fn request(&self, method: Method, path: &str, token: &str, body: Value) -> Reply {
         let mut request = self.http.request(method, format!("{}{path}", self.url));
         if !token.is_empty() {
@@ -231,7 +217,6 @@ impl TestApp {
         self.request(Method::DELETE, path, token, Value::Null).await
     }
 
-    /// Creates a user and returns a dashboard token for it.
     pub async fn new_token(&self) -> String {
         let id = uuid::Uuid::new_v4();
         sqlx::query(
@@ -248,12 +233,10 @@ impl TestApp {
         redoost_api::cleanup::run(&self.state).await.unwrap()
     }
 
-    /// Uploads a file with the signed policy a deployment's response holds for it.
     pub async fn upload(&self, deployment: &Value, path: &str, content: &[u8]) -> u16 {
         self.upload_with(deployment, path, content, &[]).await
     }
 
-    /// Uploads a file, with some of its policy's form fields changed.
     pub async fn upload_with(
         &self,
         deployment: &Value,
@@ -286,7 +269,6 @@ impl TestApp {
         response.status().as_u16()
     }
 
-    /// Stores a file straight into the bucket, as no client could with a policy.
     pub async fn put_object(&self, key: &str, content: &[u8]) {
         self.s3
             .put_object()
@@ -299,12 +281,10 @@ impl TestApp {
             .unwrap();
     }
 
-    /// The bucket's keys under a prefix, sorted.
     pub async fn keys(&self, prefix: &str) -> Vec<String> {
         list_keys(&self.s3, &self.settings().s3_bucket, prefix).await
     }
 
-    /// What the bucket stores at a key, with its checksum.
     pub async fn head(
         &self,
         key: &str,
@@ -378,7 +358,6 @@ async fn empty_bucket(s3: &aws_sdk_s3::Client, bucket: &str) {
     }
 }
 
-/// Distinct on every call, for IDs and subjects.
 pub fn unique_hex() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
@@ -388,12 +367,10 @@ pub fn unique_hex() -> String {
     format!("{nanos:x}{:04x}", COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
-/// The base64 SHA-256 that manifests and S3 checksums use.
 pub fn digest(content: &[u8]) -> String {
     STANDARD.encode(Sha256::digest(content))
 }
 
-/// A JWT's claims, read without checking its signature.
 pub fn claims(token: &str) -> Value {
     let payload = token.split('.').nth(1).unwrap();
     serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).unwrap()).unwrap()
@@ -405,15 +382,11 @@ pub fn time(value: &Value) -> DateTime<Utc> {
         .to_utc()
 }
 
-/// The sign-in a fake provider hands out next.
 pub const REDIRECT_URI: &str = "https://redoost.example.com/auth/callback";
 
-/// A minimal OIDC provider that checks the requests it gets.
 #[derive(Clone)]
 pub struct FakeProvider {
-    /// Where the API finds the provider's configuration
     pub issuer: String,
-    /// Where its endpoints are
     pub base: String,
     requests: Arc<Mutex<Vec<&'static str>>>,
     user: Arc<Mutex<Value>>,
@@ -427,8 +400,6 @@ impl FakeProvider {
         FakeProvider::start_with(StatusCode::OK, None).await
     }
 
-    /// A provider whose token endpoint answers with this status, and that serves
-    /// this configuration instead of a real one.
     pub async fn start_with(
         token_status: StatusCode,
         configuration: Option<&'static str>,
@@ -469,12 +440,10 @@ impl FakeProvider {
         self.requests.lock().unwrap().clone()
     }
 
-    /// Who signs in next.
     pub fn set_user(&self, user: Value) {
         *self.user.lock().unwrap() = user;
     }
 
-    /// Points settings at this provider, instead of dev sign-in.
     pub fn configure(&self, settings: &mut Settings) {
         settings.dev_sign_in = false;
         settings.oidc_issuer = Some(self.issuer.parse().unwrap());
@@ -482,7 +451,6 @@ impl FakeProvider {
         settings.oidc_client_secret = Some("client-secret".into());
     }
 
-    /// Turns on GitHub sign-in too, served by this provider.
     pub fn configure_github(&self, settings: &mut Settings) {
         settings.dev_sign_in = false;
         settings.github_client_id = Some("github".into());
@@ -494,7 +462,6 @@ impl FakeProvider {
         };
     }
 
-    /// Who signs in with GitHub next, and their email addresses.
     pub fn set_github_user(&self, user: Value, emails: Value) {
         *self.github.lock().unwrap() = (user, emails);
     }
@@ -594,7 +561,6 @@ async fn github_emails_endpoint(
     Json(provider.github.lock().unwrap().1.clone())
 }
 
-/// Exchanges a code from GitHub for a sign-in.
 pub async fn sign_in_with_github(app: &TestApp) -> Reply {
     let body = json!({
         "code": "code",
@@ -605,7 +571,6 @@ pub async fn sign_in_with_github(app: &TestApp) -> Reply {
     app.post("/api/auth/token", ANONYMOUS, body).await
 }
 
-/// Exchanges a code for a sign-in, as the dashboard does after the provider redirects.
 pub async fn sign_in(app: &TestApp) -> Reply {
     let body = json!({"code": "code", "code_verifier": "verifier", "redirect_uri": REDIRECT_URI});
     app.post("/api/auth/token", ANONYMOUS, body).await

@@ -1,7 +1,6 @@
 import type { SiteFile } from "./site";
 import type { DeploymentUploads } from "./types";
 
-/** Storage answered with an error status. */
 export class UploadError extends Error {
   readonly status: number;
 
@@ -12,7 +11,6 @@ export class UploadError extends Error {
   }
 }
 
-/** Sends one file to storage, calling onBytes as it goes if it can tell. */
 export type PostFile = (
   url: string,
   fields: Record<string, string>,
@@ -95,7 +93,6 @@ const uploadWithRetry = (
 };
 
 export interface UploadOptions {
-  /** How many files go at once */
   concurrency?: number;
   signal?: AbortSignal;
   /** Bytes sent of a file so far, and whether it's done */
@@ -103,10 +100,7 @@ export interface UploadOptions {
   post?: PostFile;
 }
 
-/**
- * Uploads the files the deployment asks for, stopping at the first failure,
- * which it throws; a cancelled upload throws an AbortError DOMException.
- */
+/** Stops at the first failure, which it throws; a cancelled upload throws an AbortError DOMException. */
 export const uploadFiles = async (
   deployment: Pick<DeploymentUploads, "upload_url" | "uploads">,
   files: SiteFile[],

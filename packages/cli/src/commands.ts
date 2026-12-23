@@ -45,13 +45,11 @@ import {
 
 export const signedOut = "You're not signed in. Run redoost login.";
 
-/** The server to use and whether to print JSON, given to every command. */
 export interface Options {
   server: string;
   json: boolean;
 }
 
-/** The error shown when the server rejects the token in use. */
 export const rejected = { message: signedOut };
 
 /** What to undo if Ctrl+C stops the CLI, like freeing a site an update locked. */
@@ -131,11 +129,7 @@ const claimWhenApproved: (
   return claimWhenApproved(api, started, name);
 };
 
-/**
- * Signs in through a link opened on any device, polling until it's approved;
- * the server answers 202 until then, and 404 once the link expires. A token,
- * as pipelines use, signs in without a link.
- */
+/** Polls until the link is approved; the server answers 202 until then, and 404 once it expires. */
 export const login = async (options: Options, token?: string) => {
   const { server } = options;
 
@@ -186,7 +180,6 @@ export const logout = async (options: Options) => {
   output(options, {}, "Signed out");
 };
 
-/** Shows who's signed in, and their storage use on servers from 0.3.1, which report it. */
 export const whoami = async (options: Options) => {
   const api = signedIn(options);
   const user = await api.me();
@@ -310,13 +303,7 @@ const uploadUndoably = async <T>(
   }
 };
 
-/**
- * Publishes a site, or with update, replaces a site's files, uploading only
- * what changed; an update without changes only changes what the flags ask for.
- * Left out, an update keeps the site's description. An update that fails or is
- * interrupted is cancelled, since it keeps the site locked until then. People at
- * a terminal get a QR code too; scripts and agents just get the address.
- */
+/** An update that fails or is interrupted is cancelled, since it keeps the site locked until then. */
 export const publish = async (
   options: Options,
   site: string,
@@ -366,7 +353,6 @@ export const publish = async (
   );
 };
 
-/** Shows a QR code of a site's address, to open it on a phone. */
 export const qr = async (options: Options, slug: string) => {
   const api = signedIn(options);
 
@@ -385,11 +371,7 @@ export const qr = async (options: Options, slug: string) => {
   output(options, { url, qr: code }, `${code}\n\n${url}`);
 };
 
-/**
- * Serves a site locally as it would be published, until Ctrl+C, even after
- * input ends. Only people at a terminal can press Enter to open it; scripts
- * and agents just get the URL.
- */
+/** Only people at a terminal can press Enter to open it; scripts and agents just get the URL. */
 export const preview = async (
   options: Options,
   site: string,
@@ -428,7 +410,6 @@ export const preview = async (
   await once(server, "close");
 };
 
-/** A line of redoost list; servers from before versions and expiry don't report them. */
 export const siteLine = (site: Deployment & { url: string | null }) => {
   const parts = [
     site.url ?? site.slug,
@@ -509,7 +490,6 @@ const previousVersion = async (api: Api, slug: string) => {
   return earlier.id;
 };
 
-/** Serves an earlier version again, by default the one before the version served. */
 export const rollback = async (
   options: Options,
   slug: string,
@@ -572,7 +552,6 @@ const report = (
   }
 };
 
-/** Takes sites offline or puts them back online, reporting the ones changed even when others weren't found. */
 export const switchSites = async (
   options: Options,
   slugs: string[],
@@ -622,7 +601,6 @@ export const describe = async (
   output(options, site, text);
 };
 
-/** Sets when a site goes offline; when is that moment, or null for never. */
 export const expire = async (
   options: Options,
   slug: string,
@@ -639,7 +617,6 @@ export const expire = async (
   output(options, site, text);
 };
 
-/** Makes visitors enter a password to open a site, or stops asking for one. */
 export const protect = async (
   options: Options,
   slug: string,
@@ -660,11 +637,7 @@ export const protect = async (
   output(options, site, text);
 };
 
-/**
- * Installs the release the server runs with the package manager that installed
- * this CLI, which checks the package's integrity; its output goes to stderr,
- * keeping stdout for the result.
- */
+/** The package manager's output goes to stderr, keeping stdout for the result. */
 export const update = async (options: Options) => {
   const { server } = options;
   const available = await serverVersion(server);

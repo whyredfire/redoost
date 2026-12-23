@@ -10,7 +10,6 @@ use common::{ANONYMOUS, Reply, TestApp, digest, time};
 use serde_json::{Value, json};
 
 const URL: &str = "/api/deployments";
-// What every test file holds, unless a test says otherwise
 const CONTENT: &[u8] = b"x";
 
 fn sha256() -> String {
@@ -37,14 +36,12 @@ fn manifest_sized(paths: &[&str], size: u64) -> Value {
     json!({"files": files})
 }
 
-/// Adds fields to a manifest, like a description.
 fn with(mut manifest: Value, fields: Value) -> Value {
     let fields = fields.as_object().unwrap().clone();
     manifest.as_object_mut().unwrap().extend(fields);
     manifest
 }
 
-/// A site as the response that created or updated it shows it, and who owns it.
 struct Site {
     token: String,
     body: Value,
@@ -59,7 +56,6 @@ impl Site {
         format!("{URL}/{}", self.slug())
     }
 
-    /// The version folder the response's uploads go to.
     fn folder(&self) -> String {
         folder_of(&self.body)
     }
@@ -110,7 +106,6 @@ async fn create(app: &TestApp, token: &str, paths: &[&str]) -> Site {
     }
 }
 
-/// Uploads every file a response has a policy for.
 async fn upload_all(app: &TestApp, body: &Value) {
     for upload in body["uploads"].as_array().unwrap() {
         let path = upload["path"].as_str().unwrap();
@@ -134,7 +129,6 @@ async fn update(app: &TestApp, site: &Site, paths: &[&str]) -> Reply {
     app.put(&site.url(), &site.token, manifest(paths)).await
 }
 
-/// Updates a published site to these files and completes the update.
 async fn update_site(app: &TestApp, site: &Site, paths: &[&str]) -> Value {
     let updated = update(app, site, paths).await;
     assert_eq!(updated.status, 200);
@@ -164,7 +158,6 @@ fn root(folder: &str) -> String {
     format!("/{}", folder.trim_end_matches('/'))
 }
 
-/// Folders whose files are recorded for the site.
 async fn versions(app: &TestApp, slug: &str) -> BTreeSet<String> {
     sqlx::query_scalar("SELECT folder FROM version WHERE slug = $1")
         .bind(slug)
@@ -175,7 +168,6 @@ async fn versions(app: &TestApp, slug: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Replaces what the site's current version holds.
 async fn serve(app: &TestApp, site: &Site, files: Value) {
     sqlx::query("UPDATE version SET files = $1 WHERE folder = $2")
         .bind(sqlx::types::Json(files))
@@ -193,7 +185,6 @@ async fn retire_long_ago(app: &TestApp) {
         .unwrap();
 }
 
-/// Upload policies that expired before they were signed.
 fn closed_window(settings: &mut redoost_api::config::Settings) {
     settings.upload_window = TimeDelta::seconds(-1);
 }
@@ -398,7 +389,6 @@ async fn offers_addresses_to_pick_from() {
     let slugs: BTreeSet<String> = serde_json::from_value(response.body).unwrap();
     assert_eq!(slugs.len(), 4);
     assert!(slugs.iter().all(|slug| is_slug(slug)), "{slugs:?}");
-    // Another batch, for whoever wants other options
     let more: BTreeSet<String> = serde_json::from_value(app.get(&url, &token).await.body).unwrap();
     assert!(slugs.is_disjoint(&more));
 }
@@ -413,7 +403,6 @@ async fn publishes_at_the_picked_address() {
     let response = app.post(URL, &token, site.clone()).await;
     assert_eq!(response.status, 201);
     assert_eq!(response.body["slug"], slug);
-    // Taken now, by anyone
     assert_eq!(app.post(URL, &token, site).await.status, 409);
 }
 
@@ -426,9 +415,7 @@ async fn publishes_only_at_offered_addresses() {
         app.post(URL, &token, site).await.status
     };
 
-    // Well-formed, but never offered
     assert_eq!(publish(&json!("brave-otter-1a2b")).await, 409);
-    // Offered to someone else
     let other = app.new_token().await;
     let slug = app.get(&format!("{URL}/slugs"), &other).await.body[0].clone();
     assert_eq!(publish(&slug).await, 409);
@@ -566,7 +553,6 @@ async fn rejects_invalid_manifests() {
         assert_eq!(response.body, json!({ "error": error }));
     }
 
-    // JSON that doesn't fit is 422 too, and what isn't JSON at all is 400
     let wrong_type = app.post(URL, &token, json!({"files": "index.html"})).await;
     assert_eq!(wrong_type.status, 422);
     let not_json = app
@@ -659,7 +645,6 @@ async fn complete_marks_deployment_ready() {
     assert_eq!(response.body["state"], "ready");
     assert!(time(&response.body["locked_until"]) <= Utc::now());
 
-    // Repeating a completion succeeds while the files still match
     assert_eq!(
         complete(&app, &site, &["index.html", "app.js"])
             .await
@@ -801,7 +786,6 @@ async fn read_files() {
             .unwrap();
     }
     let response = app.get(&url, &token).await;
-    // Files sent as they are hash the same before compression
     assert_eq!(
         response.body,
         json!([
@@ -817,8 +801,7 @@ async fn root_sites_move_into_a_version_folder() {
     let token = app.new_token().await;
     let site = published(&app, &token, &["index.html"]).await;
     let root = format!("{}/", site.slug());
-    // As sites were before versions: files at the root, which the site serves, and a
-    // version folder inside it that isn't part of what's served
+    // Files at the root, which the site serves, and a version folder inside it that isn't part of what's served
     app.put_object(&format!("{root}index.html"), CONTENT).await;
     app.put_object(&format!("{root}404.html"), CONTENT).await;
     sqlx::query("DELETE FROM version WHERE slug = $1")
@@ -835,7 +818,6 @@ async fn root_sites_move_into_a_version_folder() {
     redoost_api::deployments::move_root_sites(&app.state)
         .await
         .unwrap();
-    // Again, with nothing left to move
     redoost_api::deployments::move_root_sites(&app.state)
         .await
         .unwrap();
@@ -881,7 +863,6 @@ async fn versions_get_their_files_recorded() {
 
     let files = app.get(&format!("{}/files", site.url()), &token).await.body;
     assert_eq!(files[0]["path"], "index.html");
-    // So an update only uploads what changed
     let updated = update(&app, &site, &["index.html"]).await.body;
     assert_eq!(updated["uploads"], json!([]));
 }
@@ -920,7 +901,6 @@ async fn update_signs_only_new_and_changed_files() {
         .map(|u| &u["path"])
         .collect();
     assert_eq!(paths, ["app.js", "about.html", "new.js"]);
-    // Into a folder of its own, while the site keeps serving its current one
     let folder = folder_of(&body);
     assert_eq!(
         body["uploads"][0]["fields"]["key"],
@@ -960,7 +940,6 @@ async fn updates_compare_files_as_they_were_before_compression() {
         .await;
 
     assert_eq!(response.status, 200);
-    // Copied from the version it replaced, with the first client's bytes
     let served = resolve(&app, site.slug())
         .await
         .header("x-site-root")
@@ -998,7 +977,6 @@ async fn one_upload_at_a_time() {
         "Another upload to this site is in progress"
     );
 
-    // Completing or cancelling frees the site again
     assert_eq!(complete(&app, &site, &["index.html"]).await.status, 200);
     assert_eq!(update(&app, &site, &["index.html"]).await.status, 200);
     assert_eq!(cancel(&app, &site).await.status, 204);
@@ -1048,7 +1026,6 @@ async fn completing_an_update_switches_folders() {
     );
     let updated = update(&app, &site, &["index.html", "404.html"]).await.body;
     let folder = folder_of(&updated);
-    // Only the new file is uploaded, and it counts until the update finishes
     assert_eq!(updated["uploads"].as_array().unwrap().len(), 1);
     assert_eq!(updated["uploads"][0]["path"], "404.html");
     assert_eq!(usage(&app, &token).await, 3);
@@ -1060,7 +1037,6 @@ async fn completing_an_update_switches_folders() {
     let body = response.body;
     assert_eq!(body["file_count"], 2);
     assert_eq!(body["spa"], false);
-    // The unchanged file was copied over
     assert_eq!(
         app.keys(&folder).await,
         [format!("{folder}404.html"), format!("{folder}index.html")]
@@ -1068,7 +1044,6 @@ async fn completing_an_update_switches_folders() {
     let resolved = resolve(&app, site.slug()).await;
     assert_eq!(resolved.header("x-site-root"), root(&folder));
     assert_eq!(resolved.header("x-site-spa"), "0");
-    // The old version is kept to go back to, and counts in full
     assert!(!app.keys(&served).await.is_empty());
     assert_eq!(body["version_count"], 2);
     assert_eq!(body["storage_size"], 4);
@@ -1221,10 +1196,8 @@ async fn restoring_a_version() {
         (&listed[1]["id"], &listed[1]["current"]),
         (old, &json!(true))
     );
-    // Nothing was copied or deleted
     assert_eq!(app.keys(&format!("{}/", site.slug())).await, stored);
 
-    // Only versions that exist, and never during an upload
     let missing = restore(&json!("v-0123456789ab"));
     assert_eq!(app.post(&missing, &token, Value::Null).await.status, 404);
     update(&app, &site, &["index.html"]).await;
@@ -1298,7 +1271,6 @@ async fn deleting_a_version_while_an_update_completes() {
     assert_eq!(usage(&app, &token).await, 4);
 }
 
-/// An update whose files are uploaded, and a transaction holding the site's row.
 async fn completing<'a>(
     app: &'a TestApp,
     site: &Site,
@@ -1315,8 +1287,7 @@ async fn completing<'a>(
     (folder_of(&updated.body), transaction)
 }
 
-/// Switches the site to its pending folder the way a completion does, once another
-/// request waits for the row.
+/// The way a completion does, once another request waits for the row.
 async fn complete_by_hand(
     app: &TestApp,
     mut transaction: sqlx::Transaction<'_, sqlx::Postgres>,
@@ -1374,8 +1345,7 @@ async fn cancelling_while_an_update_completes() {
     );
 }
 
-/// Deletes a version the way the API does, in a transaction that already holds the
-/// site's row, once another request waits for it.
+/// The way the API does, once another request waits for the site's row.
 async fn delete_version_by_hand(
     app: &TestApp,
     mut transaction: sqlx::Transaction<'_, sqlx::Postgres>,
@@ -1400,7 +1370,6 @@ async fn delete_version_by_hand(
     transaction.commit().await.unwrap();
 }
 
-/// Waits until a query waits on a row lock, or gives up after a few seconds.
 async fn wait_for_a_lock(app: &TestApp) {
     for _ in 0..50 {
         let waiting: i64 = sqlx::query_scalar(
@@ -1444,7 +1413,6 @@ async fn cancelled_uploads_are_deleted_again_once_their_policies_expire() {
     let site = published(&app, &token, &["index.html"]).await;
     let updated = update(&app, &site, &["index.html", "big.bin"]).await.body;
     assert_eq!(cancel(&app, &site).await.status, 204);
-    // The policy still works after the cancel
     assert_eq!(app.upload(&updated, "big.bin", CONTENT).await, 204);
 
     // Not while files could still be uploaded to it
@@ -1468,17 +1436,14 @@ async fn abandoned_updates_are_deleted() {
     let token = app.new_token().await;
     let site = published(&app, &token, &["index.html"]).await;
     let served = site.folder();
-    // Neither finished nor cancelled, so its window closes on its own
     app.reconfigure(closed_window).await;
     let first = folder_of(&update(&app, &site, &["index.html", "a.bin"]).await.body);
     app.put_object(&format!("{first}a.bin"), CONTENT).await;
 
-    // The next update deletes it
     let second = folder_of(&update(&app, &site, &["index.html", "b.bin"]).await.body);
     app.put_object(&format!("{second}b.bin"), CONTENT).await;
     assert!(app.keys(&first).await.is_empty());
 
-    // And otherwise cleanup does
     app.cleanup().await;
     assert!(app.keys(&second).await.is_empty());
     assert!(!app.keys(&served).await.is_empty());
@@ -1559,7 +1524,6 @@ async fn delete_several_deployments() {
     let listed = app.get(URL, &token).await.body.to_string();
     assert!(!listed.contains(first.slug()) && listed.contains(kept.slug()));
 
-    // Repeating it deletes nothing more
     let response = app.delete(&slugs_query(&[first.slug()]), &token).await;
     assert_eq!(response.body, json!({"deleted": []}));
 }
@@ -1683,7 +1647,6 @@ async fn turn_several_sites_off_and_on() {
         assert_eq!(resolve(&app, slug).await.status, 204);
     }
 
-    // All or nothing when any belongs to someone else
     let theirs = published(&app, &app.new_token().await, &["index.html"]).await;
     let url = slugs_query(&[first.slug(), theirs.slug()]);
     let response = app.patch(&url, &token, json!({"enabled": false})).await;
@@ -1788,7 +1751,6 @@ async fn updates_describe_sites_once_complete() {
     let response = app.post(&format!("{url}/complete"), &token, body).await;
     assert_eq!(response.body["description"], "Second draft");
 
-    // Updates without one keep the description
     update(&app, &site, &["index.html"]).await;
     let response = complete(&app, &site, &["index.html"]).await;
     assert_eq!(response.body["description"], "Second draft");
@@ -1798,7 +1760,6 @@ async fn updates_describe_sites_once_complete() {
 async fn resolve_site_once_ready() {
     let app = TestApp::start().await;
     let token = app.new_token().await;
-    // Sites without a 404 page are single-page apps
     for (paths, spa) in [
         (["index.html", "app.js"], "1"),
         (["index.html", "404.html"], "0"),
@@ -1845,7 +1806,6 @@ async fn sites_expire() {
         .await
         .unwrap();
     assert_eq!(resolve(&app, site.slug()).await.status, 403);
-    // Kept, so it can be put back
     assert_eq!(app.get(&site.url(), &token).await.body["enabled"], true);
     let response = app
         .patch(&site.url(), &token, json!({"expires_at": null}))
@@ -1853,7 +1813,6 @@ async fn sites_expire() {
     assert_eq!(response.body["expires_at"], Value::Null);
     assert_eq!(resolve(&app, site.slug()).await.status, 204);
 
-    // Other changes leave it alone
     app.patch(
         &site.url(),
         &token,
@@ -1883,12 +1842,10 @@ async fn updates_set_expiries_once_complete() {
     let response = app.post(&format!("{url}/complete"), &token, body).await;
     assert_eq!(time(&response.body["expires_at"]), soon);
 
-    // Updates without one keep the expiry
     update(&app, &site, &["index.html"]).await;
     let response = complete(&app, &site, &["index.html"]).await;
     assert_eq!(time(&response.body["expires_at"]), soon);
 
-    // And null clears it, as when changing a site
     let never = with(manifest(&["index.html"]), json!({"expires_at": null}));
     app.put(&url, &token, never.clone()).await;
     let response = app.post(&format!("{url}/complete"), &token, never).await;
@@ -1957,7 +1914,6 @@ async fn cleanup_skips_uploads_still_completing() {
 
     assert_eq!(report.expired, 0);
     assert_eq!(app.get(&late.url(), &token).await.status, 200);
-    // Once it's let go, the next run removes it
     assert_eq!(app.cleanup().await.expired, 1);
     assert_eq!(app.get(&late.url(), &token).await.status, 404);
 }
@@ -1967,11 +1923,9 @@ async fn users_have_a_storage_limit() {
     let mut app = TestApp::start_with(|settings| settings.max_account_size = 3).await;
     let token = app.new_token().await;
     published(&app, &token, &["index.html"]).await;
-    // Abandoned uploads don't count, even before cleanup removes them
     app.reconfigure(closed_window).await;
     create(&app, &token, &["index.html", "app.js"]).await;
     app.reconfigure(open_window).await;
-    // Uploads in progress count
     create(&app, &token, &["index.html"]).await;
 
     let response = app
@@ -2014,7 +1968,6 @@ async fn read_usage() {
     published(&app, &token, &["index.html"]).await;
     create(&app, &token, &["index.html", "app.js"]).await;
     create(&app, &app.new_token().await, &["index.html"]).await;
-    // Abandoned uploads don't count
     app.reconfigure(closed_window).await;
     create(&app, &token, &["index.html"]).await;
 
@@ -2039,7 +1992,6 @@ async fn updates_count_at_their_new_size() {
     // Unchanged files are copied into the new version, so they count too
     let response = update(&app, &site, &["index.html", "app.js", "404.html"]).await;
     assert_eq!(response.status, 403);
-    // And an update that starts can finish
     update_site(&app, &site, &["index.html", "app.js"]).await;
 }
 

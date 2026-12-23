@@ -8,7 +8,6 @@ use crate::models::now;
 // Caps each run, so a large backlog is cleared over several runs
 const BATCH_SIZE: usize = 100;
 
-/// What a run removed.
 pub struct Report {
     /// Uploads past their window, nobody finished
     pub expired: usize,
@@ -20,8 +19,7 @@ pub struct Report {
 
 pub async fn run(state: &AppState) -> Result<Report> {
     let now = now();
-    // First, so storage failing later can't hold them up: CLI sign-ins nobody
-    // finished, tokens past their expiry, and addresses nobody took
+    // First, so storage failing later can't hold them up
     sqlx::query("DELETE FROM cli_login WHERE expires_at < $1")
         .bind(now)
         .execute(&state.db)
@@ -36,9 +34,7 @@ pub async fn run(state: &AppState) -> Result<Report> {
         .await?;
 
     let mut tx = state.db.begin().await?;
-    // Unfinished uploads past their window, whose policies can no longer be used.
-    // Rows go first, skipping any a late completion has locked to publish it, and
-    // their files after; files a failed delete leaves are orphans for a later run.
+    // Rows go first, skipping any a late completion has locked; files a failed delete leaves are orphans for a later run
     let expired: Vec<String> = sqlx::query_scalar(
         "DELETE FROM deployment WHERE slug IN (
              SELECT slug FROM deployment WHERE state = 'uploading' AND locked_until < $1
@@ -51,9 +47,7 @@ pub async fn run(state: &AppState) -> Result<Report> {
     .await?;
     tx.commit().await?;
 
-    // Rows are committed before any upload, so a folder without one is leftover.
-    // Listing each page before querying for its slugs keeps that true here, and
-    // going a page at a time keeps memory and query size flat however many sites there are.
+    // Rows are committed before any upload and looked up after listing, so a folder without one is leftover
     let mut orphaned: Vec<String> = Vec::new();
     let mut after = None;
     loop {
@@ -82,8 +76,7 @@ pub async fn run(state: &AppState) -> Result<Report> {
         .delete_sites(&[orphaned.as_slice(), expired.as_slice()].concat())
         .await?;
 
-    // Updates nobody finished or cancelled. The statement takes the folders off their
-    // rows and queues them in one go, skipping rows the API has locked to change them.
+    // In one statement, skipping rows the API has locked to change them
     sqlx::query(
         "WITH abandoned AS (
              SELECT slug, owner_id, pending_folder FROM deployment
@@ -103,9 +96,7 @@ pub async fn run(state: &AppState) -> Result<Report> {
     .execute(&state.db)
     .await?;
 
-    // Folders let go above, by cancelled uploads, and by sites deleted mid-upload.
-    // Rows go once all their files have, so a failed delete leaves them for a later run,
-    // without stopping the others.
+    // Rows go once all their files have, so a failed delete is left for a later run without stopping the others
     let discarded: Vec<String> = sqlx::query_scalar(
         "SELECT folder FROM discarded_folder WHERE delete_after <= $1 LIMIT 100",
     )

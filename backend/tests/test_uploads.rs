@@ -24,7 +24,6 @@ async fn deployment(app: &TestApp, token: &str) -> Value {
         .body
 }
 
-/// Where a file goes, in the version folder the deployment's uploads go to.
 fn key(deployment: &Value, path: &str) -> String {
     let upload = &deployment["uploads"][0];
     let key = upload["fields"]["key"].as_str().unwrap();
@@ -234,7 +233,6 @@ async fn updates_switch_folders_once_complete() {
     for (path, content) in [files[0], files[2]] {
         assert_eq!(app.upload(&updated, path, content).await, 204);
     }
-    // Visitors still get the old files until the update completes
     let head = app.head(&format!("{served}index.html")).await.unwrap();
     assert_eq!(head.checksum_sha256(), Some(digest(FILES[0].1).as_str()));
 
@@ -244,7 +242,6 @@ async fn updates_switch_folders_once_complete() {
     assert_eq!(response.status, 200);
     assert_eq!(response.body["file_count"], 3);
     let folder = key(&updated, "");
-    // The unchanged file is copied into the new version
     let mut expected: Vec<_> = files
         .iter()
         .map(|(path, _)| format!("{folder}{path}"))
@@ -259,7 +256,6 @@ async fn updates_switch_folders_once_complete() {
         format!("/{}", folder.trim_end_matches('/'))
     );
 
-    // The old version is kept until it's pruned
     assert!(!app.keys(&served).await.is_empty());
     // Long enough after it was served that Nginx's cache has moved on
     sqlx::query("UPDATE version SET retired_at = retired_at - interval '1 hour'")
@@ -278,7 +274,6 @@ async fn updates_switch_folders_once_complete() {
 async fn updates_skip_files_another_client_compressed() {
     let app = TestApp::start().await;
     let token = app.new_token().await;
-    // Two clients compressing the same page to different bytes
     let gzipped = |content: &[u8]| {
         let file = json!({
             "path": "index.html", "size": content.len(), "sha256": digest(content), "gzip": true,
@@ -313,7 +308,6 @@ async fn updates_skip_files_another_client_compressed() {
         200
     );
 
-    // The new version holds the bytes the first client uploaded
     let site = format!("/internal/sites/{}", created["slug"].as_str().unwrap());
     let root = app
         .get(&site, ANONYMOUS)

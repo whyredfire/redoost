@@ -12,7 +12,7 @@ spec:
       app.kubernetes.io/component: api
   policyTypes: [Ingress, Egress]
   ingress:
-    # /api from the gateway, readiness checks from the sites Nginx
+    # /api from the gateway, and lookups of which site to serve from the sites Nginx
     - from:
         {{- toYaml .Values.networkPolicy.gateway | nindent 8 }}
         - podSelector:

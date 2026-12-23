@@ -46,10 +46,7 @@ const types = new Map(
   })
 );
 
-/**
- * The type the API publishes a file with.
- * shortcut: common web types only, others are served as application/octet-stream; add any a site needs
- */
+/** shortcut: common web types only, others are served as application/octet-stream; add any a site needs */
 export const contentType = (file: string) =>
   types.get(file.split(".").pop()?.toLowerCase() ?? "") ??
   "application/octet-stream";
@@ -62,10 +59,7 @@ const decode = (target: string) => {
   }
 };
 
-/**
- * Answers a request the way published sites are served. Sites without a
- * 404.html are single-page apps, so routes without an extension get index.html.
- */
+/** Sites without a 404.html are single-page apps, so routes without an extension get index.html. */
 export const resolve = (files: Map<string, SiteFile>, target: string) => {
   const queryAt = target.indexOf("?");
   const rawPath = queryAt === -1 ? target : target.slice(0, queryAt);
@@ -98,7 +92,6 @@ export const resolve = (files: Map<string, SiteFile>, target: string) => {
     : { status: 404 };
 };
 
-/** Serves the site on host and port until the process ends. */
 export const serve = async (files: SiteFile[], host: string, port: number) => {
   const byPath = new Map(files.map((file) => [file.path, file]));
 
@@ -149,7 +142,6 @@ export const networkAddress = async () => {
   }
 };
 
-/** Opens url in the default browser, resolving whether that worked. */
 export const openBrowser = async (url: string) => {
   const commands = new Map([
     ["darwin", ["open", url]],
@@ -173,7 +165,6 @@ export const openBrowser = async (url: string) => {
   }
 };
 
-/** Opens url in a browser each time a line is typed, as when Enter is pressed. */
 export const openOnEnter = (
   input: NodeJS.ReadableStream,
   url: string,

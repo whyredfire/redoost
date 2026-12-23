@@ -19,7 +19,6 @@ jobs:
   lint:
     runs-on: ubuntu-slim
     env:
-      # What every release has to set
       VALUES: database.existingSecret=redoost-db,auth.existingSecret=redoost-auth,auth.oidc.issuer=https://id.example.com,auth.oidc.clientId=redoost,s3.existingSecret=redoost-s3
     steps:
       - uses: actions/checkout@v7

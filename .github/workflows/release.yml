@@ -76,15 +76,13 @@ jobs:
 
       - name: Set the version
         run: |
-          # Update version in chart/Chart.yaml
           yq -i '.version = strenv(VERSION) | .appVersion = strenv(VERSION)' chart/Chart.yaml
 
           # Update version in the CLI's and frontend's package.json; the API's comes from REDOOST_VERSION
           yq -i '.version = strenv(VERSION)' packages/cli/package.json
           yq -i '.version = strenv(VERSION)' packages/frontend/package.json
 
-      # yq drops blank lines, so only its changes are applied, as a patch
-      # https://stackoverflow.com/questions/57627243/how-to-prevent-yq-removing-comments-and-empty-lines#comment115811480_57938189
+      # yq drops blank lines, so only its changes are applied, as a patch: https://stackoverflow.com/questions/57627243/how-to-prevent-yq-removing-comments-and-empty-lines#comment115811480_57938189
       - name: Point the chart at the release images
         run: |
           yq '.api.image.tag = strenv(VERSION) | .frontend.image.tag = strenv(VERSION)' chart/values.yaml |
@@ -104,13 +102,11 @@ jobs:
       - run: bun run --cwd cli build
         working-directory: packages
 
-      # Before tagging, so a failed publish leaves nothing to undo. No token: npmjs.com trusts
-      # this repository's release.yml (Settings → Trusted publishing on the package)
+      # Before tagging, so a failed publish leaves nothing to undo; npmjs.com trusts this repository's release.yml, so no token
       - name: Publish the CLI to npm
         working-directory: packages/cli
         run: npm publish --access public
 
-      # Commit subjects since the previous release, without automated commits
       - name: Write the changelog
         run: |
           previous=$(git describe --tags --abbrev=0 2>/dev/null || true)

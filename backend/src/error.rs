@@ -7,8 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::error::Category;
 use serde_json::json;
 
-/// What a request failed with. Every response body is {"error": "message"}, which the
-/// dashboard and CLI show as it is.
+/// Every response body is {"error": "message"}, which the dashboard and CLI show as it is.
 #[derive(Debug)]
 pub enum ApiError {
     Http(StatusCode, String),
@@ -66,8 +65,7 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
     }
 }
 
-/// Reads a JSON body, as axum's Json extractor would: 400 when it isn't JSON, 422
-/// when it is but doesn't fit. Handlers call it once they've authenticated.
+/// 400 when it isn't JSON, 422 when it doesn't fit; handlers call it once they've authenticated.
 pub fn parse_body<T: DeserializeOwned>(body: &[u8]) -> ApiResult<T> {
     serde_json::from_slice(body).map_err(|error| {
         let status = match error.classify() {

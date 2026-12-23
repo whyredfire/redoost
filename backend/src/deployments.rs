@@ -26,10 +26,8 @@ use crate::models::{
 use crate::passwords;
 use crate::storage::{UploadPolicy, new_folder, sign_uploads};
 
-// Nginx caches which folder a site serves for a few seconds, and keeps serving it
-// while the API is unreachable, so the previous one stays a while before it's deleted
+// Nginx's cache can still serve a replaced version for a while
 pub const RETIRE_AFTER: TimeDelta = TimeDelta::minutes(2);
-// How many addresses are offered at a time
 const SLUG_OPTIONS: usize = 4;
 // Short enough for a URL, as each one is a query parameter
 const MAX_BULK_SITES: usize = 100;
@@ -93,7 +91,6 @@ async fn owned_deployment(db: &mut PgConnection, slug: &str, user: &User) -> Api
     Ok(deployment)
 }
 
-/// Reads the site again, holding its row until the transaction ends.
 async fn lock_deployment(db: &mut PgConnection, slug: &str) -> ApiResult<Deployment> {
     sqlx::query_as("SELECT * FROM deployment WHERE slug = $1 FOR UPDATE")
         .bind(slug)
@@ -132,7 +129,6 @@ async fn insert_deployment(db: &mut PgConnection, deployment: &Deployment) -> sq
     Ok(())
 }
 
-/// Writes every field a handler may have changed.
 async fn save_deployment(db: &mut PgConnection, deployment: &Deployment) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE deployment SET state = $2, file_count = $3, total_size = $4, storage_size = $5, version_count = $6,
@@ -160,16 +156,13 @@ async fn save_deployment(db: &mut PgConnection, deployment: &Deployment) -> sqlx
     Ok(())
 }
 
-/// Bytes the user's sites take up. A site being changed counts at the size it's about
-/// to take instead, so it's left out.
+/// Leaves out a site being changed, as callers count it at the size it's about to take.
 async fn used_storage(
     db: &mut PgConnection,
     user: &User,
     replacing: Option<&str>,
 ) -> sqlx::Result<i64> {
-    // Every kept version, and the update in progress if any; abandoned uploads don't
-    // count, though cleanup hasn't run. Cancelled uploads count until their policies
-    // stop working.
+    // Abandoned uploads don't count, even before cleanup; cancelled ones do until their policies stop working
     sqlx::query_scalar(
         "SELECT ((
              SELECT coalesce(sum(storage_size + pending_size), 0) FROM deployment
@@ -205,9 +198,7 @@ async fn check_quota(
     size: i64,
     replacing: Option<&str>,
 ) -> ApiResult<()> {
-    // Other quota checks for the user wait until this transaction ends, or concurrent
-    // uploads could all see the same usage and all go ahead. It locks the user's row,
-    // so callers commit soon after, and do their slower S3 work beforehand.
+    // Locks the user's row until commit, or concurrent uploads could all see the same usage and go ahead
     sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE")
         .bind(user.id)
         .execute(&mut *db)
@@ -224,8 +215,7 @@ async fn check_quota(
     Ok(())
 }
 
-/// SHA-256 of the files a manifest lists, in path order, so a completion can check
-/// it's publishing the files its upload started with.
+/// Lets a completion check it's publishing the files its upload started with.
 fn manifest_digest(manifest: &Manifest) -> String {
     let mut files: Vec<(&str, i64, &str, bool)> = manifest
         .files
@@ -266,7 +256,6 @@ async fn discard_upload(db: &mut PgConnection, deployment: &Deployment) -> sqlx:
 struct DeploymentUploads {
     #[serde(flatten)]
     deployment: Deployment,
-    /// URL to POST each file to
     upload_url: String,
     /// Signed upload policy per new or changed file
     uploads: Vec<UploadPolicy>,
@@ -380,8 +369,7 @@ async fn read_usage(State(state): State<AppState>, principal: Principal) -> ApiR
     ))
 }
 
-// Unused addresses to publish a new site at, held for the user as long as an upload
-// window, so only what was offered can be picked
+// Held for the user as long as an upload window, so only what was offered can be picked
 async fn suggest_slugs(
     State(state): State<AppState>,
     principal: Principal,
@@ -425,8 +413,7 @@ async fn change_deployment(
         Some(password) => Some(passwords::hash(password).await?),
         None => None,
     };
-    // Only the fields it changes, so a completion committing meanwhile isn't undone;
-    // a null expiry or password clears it, so only a missing one is left alone
+    // Only the fields it changes, so a completion committing meanwhile isn't undone
     let deployment = sqlx::query_as(
         "UPDATE deployment SET enabled = coalesce($2, enabled), description = coalesce($3, description),
              expires_at = CASE WHEN $4 THEN $5 ELSE expires_at END,
@@ -456,7 +443,6 @@ fn matches(stored: Option<&StoredObject>, file: &ManifestFile) -> bool {
     stored.sha256.as_ref() == Some(&file.sha256) && stored.size == file.size
 }
 
-/// A published version's files, by path.
 async fn served_files(
     db: &mut PgConnection,
     folder: &str,
@@ -487,10 +473,7 @@ async fn set_retired_at(
     Ok(())
 }
 
-/// Deletes a version, waiting out Nginx's cache if it was served just now.
-/// Drops a version and queues its folder, returning it when it's due now, for
-/// `delete_discarded` once the caller commits; otherwise cleanup deletes it once
-/// Nginx's cache has moved on.
+/// Returns the folder when it's due now, for `delete_discarded` once the caller commits.
 async fn discard_version(
     db: &mut PgConnection,
     deployment: &mut Deployment,
@@ -518,8 +501,7 @@ async fn discard_version(
     Ok((delete_after <= now).then(|| version.folder.clone()))
 }
 
-/// Deletes discarded folders after their rows are committed, so storage is never
-/// waited on while holding a row; any that fail stay queued for cleanup.
+/// Called after the rows are committed, so storage is never waited on while holding one.
 async fn delete_discarded(state: &AppState, folders: &[String]) {
     for folder in folders {
         if state.storage.delete_folder(folder).await.is_ok() {
@@ -532,7 +514,6 @@ async fn delete_discarded(state: &AppState, folders: &[String]) {
     }
 }
 
-/// The site's versions, newest first.
 async fn site_versions(db: &mut PgConnection, slug: &str) -> sqlx::Result<Vec<Version>> {
     sqlx::query_as("SELECT * FROM version WHERE slug = $1 ORDER BY created_at DESC")
         .bind(slug)
@@ -540,7 +521,6 @@ async fn site_versions(db: &mut PgConnection, slug: &str) -> sqlx::Result<Vec<Ve
         .await
 }
 
-/// Drops the oldest versions beyond what each site keeps, returning the folders due now.
 async fn trim_versions(
     db: &mut PgConnection,
     settings: &Settings,
@@ -683,8 +663,7 @@ async fn complete_deployment(
 ) -> ApiResult<Json<Deployment>> {
     principal.needs(Scope::Publish)?;
     let settings = &state.settings;
-    // A plain connection for the reads, given back before the storage work, so slow
-    // storage never holds the pool; the transaction starts once the files are in place
+    // Given back before the storage work, so slow storage never holds the pool
     let mut db = state.db.acquire().await?;
     let deployment = owned_deployment(&mut db, &slug, &principal.user).await?;
     let mut manifest: Manifest = parse_body(&body)?;
@@ -726,7 +705,6 @@ async fn complete_deployment(
     };
     drop(db);
     let uploaded = state.storage.read_objects(&folder).await?;
-    // Files the update didn't change come from the version being served
     let copied: Vec<String> = manifest
         .files
         .iter()
@@ -785,8 +763,7 @@ async fn complete_deployment(
         Some(&slug),
     )
     .await?;
-    // The window may have closed while files were copied, letting cleanup or a new
-    // update take the folder; locked, so neither can until this commits
+    // Locked, as cleanup or a new update may take the folder once the window closes
     let mut deployment = lock_deployment(&mut tx, &slug).await?;
     if deployment.pending_folder.as_ref() != Some(&folder) {
         // A repeated request finished it first
@@ -795,8 +772,7 @@ async fn complete_deployment(
         }
         return Err(ApiError::new(StatusCode::GONE, "Upload window has closed"));
     }
-    // Counted again from the locked row, as versions deleted meanwhile changed it;
-    // that only makes it smaller than what the quota was checked against
+    // Counted again from the locked row, as versions deleted meanwhile changed it
     deployment.storage_size = storage_size(&deployment);
     let files: BTreeMap<String, StoredObject> = manifest
         .files
@@ -911,7 +887,6 @@ async fn change_version(
     Ok(Json(VersionInfo::new(&version, &deployment)))
 }
 
-// Points the site back at a kept version; nothing is uploaded or copied
 async fn restore_version(
     State(state): State<AppState>,
     principal: Principal,
@@ -921,8 +896,7 @@ async fn restore_version(
     let mut tx = state.db.begin().await?;
     owned_deployment(&mut tx, &slug, &principal.user).await?;
     let now = now();
-    // Locked, as an update completing meanwhile would switch folders too, and the
-    // version is read after, so one deleted meanwhile isn't served
+    // Locked before reading the version, so one deleted meanwhile isn't served
     let mut deployment = lock_deployment(&mut tx, &slug).await?;
     let version = get_version(&mut tx, &deployment, &version_id).await?;
     if deployment.locked_until > now {
@@ -955,8 +929,7 @@ async fn delete_version(
     principal.needs(Scope::Manage)?;
     let mut tx = state.db.begin().await?;
     owned_deployment(&mut tx, &slug, &principal.user).await?;
-    // Locked, as a restore or an update completing meanwhile changes what's served,
-    // and both write the storage size this changes
+    // Locked, as a restore or a completing update also changes what's served and the storage size
     let mut deployment = lock_deployment(&mut tx, &slug).await?;
     let version = get_version(&mut tx, &deployment, &version_id).await?;
     if Some(&version.folder) == deployment.folder.as_ref() {
@@ -972,7 +945,6 @@ async fn delete_version(
     Ok(Json(deployment))
 }
 
-// Keeps only the version being served
 async fn prune_versions(
     State(state): State<AppState>,
     principal: Principal,
@@ -996,7 +968,6 @@ async fn prune_versions(
     Ok(Json(deployment))
 }
 
-// Frees the site for another update, deleting what it uploaded so far
 async fn cancel_upload(
     State(state): State<AppState>,
     principal: Principal,
@@ -1023,14 +994,12 @@ async fn cancel_upload(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Deletes sites and their files; the caller commits.
 pub async fn remove_sites(state: &AppState, deployments: &[Deployment]) -> anyhow::Result<()> {
     let slugs: Vec<String> = deployments
         .iter()
         .map(|deployment| deployment.slug.clone())
         .collect();
-    // Files go first, outside any transaction, so a failed delete leaves the
-    // deployments in place to retry without holding a connection meanwhile
+    // Files go first, so a failed delete leaves the deployments in place to retry
     state.storage.delete_sites(&slugs).await?;
     let mut tx = state.db.begin().await?;
     for deployment in deployments {
@@ -1063,7 +1032,7 @@ fn bulk_slugs(query: Option<&str>) -> ApiResult<Vec<String>> {
     Ok(slugs)
 }
 
-/// The sites among slugs, all the user's; ones that don't exist are skipped.
+/// Slugs that don't exist are skipped.
 async fn owned_sites(
     db: &mut PgConnection,
     user: &User,
@@ -1083,7 +1052,6 @@ async fn owned_sites(
     Ok(deployments)
 }
 
-// Repeating it changes nothing more, as with deleting several
 async fn change_deployments(
     State(state): State<AppState>,
     principal: Principal,
@@ -1137,9 +1105,6 @@ async fn delete_deployment(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Moves sites that still serve their slug's root, as sites did before versions, into a
-/// version folder of their own, like every other site. Run once, after migrations;
-/// with nothing left to move, it does nothing.
 pub async fn move_root_sites(state: &AppState) -> anyhow::Result<()> {
     let rooted: Vec<Deployment> = sqlx::query_as(
         "SELECT * FROM deployment WHERE state = 'ready' AND (folder IS NULL OR folder = slug || '/')",
@@ -1150,7 +1115,6 @@ pub async fn move_root_sites(state: &AppState) -> anyhow::Result<()> {
         move_root_site(state, &deployment).await?;
         tracing::info!("Moved {} into a version folder", deployment.slug);
     }
-    // Versions published before their files were recorded
     let unrecorded: Vec<String> =
         sqlx::query_scalar("SELECT folder FROM version WHERE files = '{}'::jsonb")
             .fetch_all(&state.db)
@@ -1220,7 +1184,7 @@ async fn move_root_site(state: &AppState, deployment: &Deployment) -> anyhow::Re
         .execute(&mut *tx)
         .await?;
     }
-    // Counted again from the versions, which an older site's totals may not match
+    // Counted again from the versions, as the totals may not match them
     sqlx::query(
         "UPDATE deployment SET folder = $2,
              pending_folder = nullif(pending_folder, $3),

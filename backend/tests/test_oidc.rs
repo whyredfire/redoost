@@ -22,7 +22,6 @@ async fn reads_the_user_behind_a_code() {
         (&user["email"], &user["name"]),
         (&json!("ada@example.com"), &json!("Ada Lovelace"))
     );
-    // The provider's configuration is read once
     assert_eq!(provider.requests(), ["configuration", "token", "userinfo"]);
 }
 

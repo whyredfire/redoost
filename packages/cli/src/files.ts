@@ -52,7 +52,6 @@ const readFolder = (folder: string, limits: Limits) => {
   return found.map(({ name, file }) => ({ path: name, file: read(file) }));
 };
 
-/** Reads a folder, zip, or single file as the site it publishes, checking sizes before reading. */
 export const readSite = async (site: string, limits = defaultLimits) => {
   const stats = statSync(site, { throwIfNoEntry: false });
   let files: SiteFile[];
