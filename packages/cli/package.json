@@ -8,7 +8,7 @@
     "hosting",
     "static-site"
   ],
-  "homepage": "https://github.com/whyredfire/redoost/tree/main/cli#readme",
+  "homepage": "https://github.com/whyredfire/redoost/tree/main/packages/cli#readme",
   "license": "MIT",
   "author": "Karan Parashar <whyredfire@gmail.com>",
   "repository": {

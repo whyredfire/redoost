@@ -33,7 +33,7 @@ and get a shareable address, with no build step.
   redoost skill, so agents like Claude Code, Codex, and Cursor can publish and
   manage sites for you.
 - **Sensible limits.** 20 MiB per file, 150 MiB and 2000 files per site, and
-  1 GiB per user, all configurable. The dashboard checks the per-site limits as
+  500 MiB per user, all configurable. The dashboard checks the per-site limits as
   soon as files are selected.
 
 ## How it works
