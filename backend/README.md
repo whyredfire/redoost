@@ -16,15 +16,18 @@ JSON, and 422 for one that doesn't fit, naming the field, like
 `files[0].path: must be relative`. JWTs are valid for 30 days, and users sign in
 one of two ways:
 
-- **With an OIDC provider**, when `REDOOST_OIDC_ISSUER` is set: clients sign in
-  with the authorization code flow and PKCE, then send the code to
-  `POST /api/auth/token` as `{"code", "code_verifier", "redirect_uri"}`. The API
-  exchanges it with the client secret and returns a token.
+- **With an OIDC provider or GitHub**, when `REDOOST_OIDC_ISSUER` or
+  `REDOOST_GITHUB_CLIENT_ID` is set: clients sign in with the authorization code
+  flow and PKCE, then send the code to `POST /api/auth/token` as
+  `{"code", "code_verifier", "redirect_uri", "provider"}`, where `provider` is
+  `github` for GitHub's codes. The API exchanges it with the client secret and
+  returns a token. The first sign-in with a provider joins the account with the
+  same verified email, if that account doesn't use the provider yet.
 - **As a dev user**, when `REDOOST_DEV_SIGN_IN` is set, for local development:
   `POST /api/auth/dev` returns a token for `dev@localhost`.
 
 `GET /api/auth/config` returns the authorization endpoint, client ID, and
-scope to sign in with as `oidc`, and whether dev sign-in is on as `dev`. `GET /api/auth/me`
+scope to sign in with as `oidc` and `github`, null when off, and whether dev sign-in is on as `dev`. `GET /api/auth/me`
 returns the token's user, and `DELETE /api/auth/me` deletes them with all their
 sites, files first, after which their tokens get 401. Both also return `admin`,
 whether the user's email is in `REDOOST_ADMIN_EMAILS`.

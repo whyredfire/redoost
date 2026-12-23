@@ -140,8 +140,24 @@ async fn sign_in_needs_exactly_one_method() {
     for settings in [neither, both] {
         let error = settings.unwrap_err().to_string();
         assert!(
-            error.contains("either an OIDC issuer or dev sign-in"),
+            error.contains("either a sign-in provider or dev sign-in"),
             "{error}"
         );
     }
+}
+
+#[tokio::test]
+async fn github_can_be_the_only_provider() {
+    let _serial = serial().await;
+    let github = |secret| {
+        settings_with(&[
+            ("REDOOST_DEV_SIGN_IN", Some("false")),
+            ("REDOOST_GITHUB_CLIENT_ID", Some("redoost")),
+            ("REDOOST_GITHUB_CLIENT_SECRET", secret),
+        ])
+    };
+
+    assert!(github(Some("secret")).is_ok());
+    let error = github(None).unwrap_err().to_string();
+    assert!(error.contains("needs a client secret"), "{error}");
 }

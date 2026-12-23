@@ -21,8 +21,8 @@ and get a shareable address, with no build step.
   upload is interrupted, selecting the same folder again resumes it.
 - **Single-page apps just work.** Sites without a top-level `404.html` serve
   `index.html` for unknown pages; sites with one get their own 404 page.
-- **Sign in with Google.** People sign in through an OIDC provider, and their
-  sites stay online for as long as they keep them.
+- **Sign in with Google or GitHub.** Both lead to the same account when they
+  share a verified email address, and people's sites stay online for as long as they keep them.
 - **Manage your sites.** Each site has its own page, where you can update it
   with a new version, describe it, take it offline, or delete it.
 - **A command line too.** `npm install -g redoost` (or `npx redoost`, or
@@ -81,6 +81,11 @@ and client secret users sign in with. To use an existing secret instead of the
 secret values, set `auth.existingSecret` to one containing
 `REDOOST_JWT_SECRET` and `REDOOST_OIDC_CLIENT_SECRET`; the issuer and client ID
 are still required.
+
+To offer GitHub too, create an [OAuth app](https://github.com/settings/developers)
+with `<app origin>/auth/callback` as its callback URL, and set
+`auth.github.clientId` and `auth.github.clientSecret`, or
+`REDOOST_GITHUB_CLIENT_SECRET` in the existing secret.
 
 ```yaml
 # values.yaml
@@ -152,7 +157,7 @@ from `packages/`, since it needs `shared/` and the workspace's `bun.lock`. The
 Locally, `REDOOST_DEV_SIGN_IN=true` from `.env.example` replaces the OIDC
 provider: the dashboard shows "Sign in as dev user", which signs you in as
 `dev@localhost` without any setup. The API refuses to start with both dev
-sign-in and an OIDC issuer set, and the chart never enables it.
+sign-in and a sign-in provider set, and the chart never enables it.
 
 Only two ports are published. The `gateway` service stands in for the cluster's
 ingress and routes by host:
@@ -201,7 +206,9 @@ values.
 | `REDOOST_OIDC_PROVIDER` | `google` | Who the issuer signs users in with, for the sign-in button |
 | `REDOOST_OIDC_CLIENT_ID` | | OIDC client ID, with `<app origin>/auth/callback` as its redirect URI |
 | `REDOOST_OIDC_CLIENT_SECRET` | | OIDC client secret |
-| `REDOOST_DEV_SIGN_IN` | `false` | Sign in as a local dev user instead of with an OIDC provider; for development only |
+| `REDOOST_GITHUB_CLIENT_ID` | | Client ID of a GitHub OAuth app, with the same callback URL, to offer GitHub sign-in |
+| `REDOOST_GITHUB_CLIENT_SECRET` | | Its client secret |
+| `REDOOST_DEV_SIGN_IN` | `false` | Sign in as a local dev user instead of with a provider; for development only |
 | `REDOOST_ADMIN_EMAILS` | | Comma-separated emails of users who see Settings → Admin: every user, their sites, and storage use |
 
 In Compose, the sites Nginx also reads `REDOOST_SITES_DOMAIN`,

@@ -4,6 +4,7 @@ pub mod cleanup;
 pub mod config;
 pub mod deployments;
 pub mod error;
+pub mod github;
 pub mod models;
 pub mod oidc;
 pub mod setup_bucket;

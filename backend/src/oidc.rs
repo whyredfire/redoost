@@ -52,7 +52,7 @@ fn flag<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Er
 impl UserInfo {
     // Shown as an image, so only addresses a browser fetches over TLS are kept;
     // and admins are found by email, so only addresses the provider verified are kept
-    fn keep_trusted(mut self) -> UserInfo {
+    pub(crate) fn keep_trusted(mut self) -> UserInfo {
         self.picture = self
             .picture
             .filter(|picture| picture.starts_with("https://"));
@@ -63,8 +63,10 @@ impl UserInfo {
     }
 }
 
-fn client() -> Result<reqwest::Client> {
+pub(crate) fn client() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
+        // GitHub refuses requests without one
+        .user_agent("redoost")
         .timeout(Duration::from_secs(10))
         .build()?)
 }
@@ -94,6 +96,16 @@ pub async fn read_metadata(state: &AppState) -> Result<OidcMetadata, OidcError> 
         .map_err(|_| OidcError("Couldn't read the provider's configuration"))
 }
 
+/// The access token this request gets from a token endpoint.
+pub(crate) async fn access_token(request: reqwest::RequestBuilder) -> Result<String> {
+    // GitHub answers with a form unless asked for JSON
+    let request = request.header(reqwest::header::ACCEPT, "application/json");
+    let response = request.send().await?.error_for_status()?;
+    let tokens: serde_json::Value = response.json().await?;
+    let token = tokens["access_token"].as_str().context("No access token")?;
+    Ok(token.to_owned())
+}
+
 // Tokens from the provider over TLS are trusted unsigned (OIDC Core 3.1.3.7)
 pub async fn read_userinfo(
     state: &AppState,
@@ -111,18 +123,11 @@ pub async fn read_userinfo(
             ("code_verifier", code_verifier),
             ("redirect_uri", redirect_uri),
         ];
-        let response = http
-            .post(&metadata.token_endpoint)
-            .form(&form)
-            .basic_auth(
-                settings.oidc_client_id.as_deref().unwrap_or_default(),
-                settings.oidc_client_secret.as_deref(),
-            )
-            .send()
-            .await?
-            .error_for_status()?;
-        let tokens: serde_json::Value = response.json().await?;
-        let access_token = tokens["access_token"].as_str().context("No access token")?;
+        let request = http.post(&metadata.token_endpoint).form(&form).basic_auth(
+            settings.oidc_client_id.as_deref().unwrap_or_default(),
+            settings.oidc_client_secret.as_deref(),
+        );
+        let access_token = access_token(request).await?;
         let response = http
             .get(&metadata.userinfo_endpoint)
             .bearer_auth(access_token)

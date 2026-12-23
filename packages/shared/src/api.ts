@@ -11,6 +11,7 @@ import type {
   DeploymentChange,
   DeploymentUploads,
   Limits,
+  Provider,
   ServerVersion,
   SignedIn,
   SiteManifest,
@@ -147,13 +148,19 @@ export const createApi = ({
       ),
     adminDeleteUser: (id: string) =>
       done(`/api/admin/users/${id}`, { method: "DELETE" }),
-    signIn: (code: string, codeVerifier: string, redirectUri: string) =>
+    signIn: (
+      provider: Provider,
+      code: string,
+      codeVerifier: string,
+      redirectUri: string
+    ) =>
       read<SignedIn>(
         "/api/auth/token",
         json("POST", {
           code,
           code_verifier: codeVerifier,
           redirect_uri: redirectUri,
+          provider,
         })
       ),
     signInAsDev: () => read<SignedIn>("/api/auth/dev", { method: "POST" }),

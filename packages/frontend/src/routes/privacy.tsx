@@ -3,14 +3,15 @@ import { createFileRoute } from "@tanstack/solid-router";
 import { ContactLink, LegalPage, Section } from "@/components/legal-page";
 
 const PrivacyPage = () => (
-  <LegalPage title="Privacy Policy" updated="4 November 2026">
+  <LegalPage title="Privacy Policy" updated="23 December 2026">
     <Section title="What we store">
       <p>
-        When you sign in with Google, we store your Google account ID, email
-        address, and name, to know which sites are yours, and the address of
-        your profile picture, which your browser loads from Google to show it.
-        We don't receive your password or access anything else in your Google
-        account.
+        When you sign in with Google or GitHub, we store your account ID there,
+        email address, and name, to know which sites are yours, and the address
+        of your profile picture, which your browser loads from them to show it.
+        We don't receive your password or access anything else in your account.
+        Signing in with both, using the same verified email address, leads to
+        the same redoost account.
       </p>
       <p>
         The files of sites you publish are stored until you delete them, and are
@@ -31,8 +32,8 @@ const PrivacyPage = () => (
 
     <Section title="Sharing">
       <p>
-        We don't sell or share your information. Google handles signing in,
-        under its own privacy policy.
+        We don't sell or share your information. Google or GitHub handles
+        signing in, under its own privacy policy.
       </p>
     </Section>
 

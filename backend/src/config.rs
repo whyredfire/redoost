@@ -6,11 +6,15 @@ use serde::{Deserialize, Serialize};
 use tracing::Level;
 use url::Url;
 
+use crate::github;
+use crate::oidc::OidcMetadata;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(type_name = "provider", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
     Google,
+    Github,
 }
 
 /// The API's configuration, from REDOOST_* environment variables.
@@ -27,12 +31,17 @@ pub struct Settings {
     /// Key that signs the API's tokens
     pub jwt_secret: String,
 
-    // Users sign in with an OIDC provider, or locally as a dev user
+    // Users sign in with an OIDC provider, GitHub, or either, or locally as a dev user
     pub oidc_issuer: Option<Url>,
     /// Who users sign in with, for the dashboard
     pub oidc_provider: Provider,
     pub oidc_client_id: Option<String>,
     pub oidc_client_secret: Option<String>,
+    /// Client ID of a GitHub OAuth app; None turns GitHub sign-in off
+    pub github_client_id: Option<String>,
+    pub github_client_secret: Option<String>,
+    /// Always GitHub's own, except in tests
+    pub github_endpoints: OidcMetadata,
     /// Let anyone sign in as a dev user, for development
     pub dev_sign_in: bool,
     /// Emails of users who can see every user, site and storage use, lowercase
@@ -87,6 +96,9 @@ impl Settings {
             },
             oidc_client_id: optional("OIDC_CLIENT_ID"),
             oidc_client_secret: optional("OIDC_CLIENT_SECRET"),
+            github_client_id: optional("GITHUB_CLIENT_ID"),
+            github_client_secret: optional("GITHUB_CLIENT_SECRET"),
+            github_endpoints: github::endpoints(),
             dev_sign_in: parse("DEV_SIGN_IN", false, |value| Ok(value.parse()?))?,
             admin_emails: optional("ADMIN_EMAILS")
                 .unwrap_or_default()
@@ -111,6 +123,11 @@ impl Settings {
         Ok(settings)
     }
 
+    /// Whether users sign in with a provider, rather than as a dev user.
+    pub fn has_provider(&self) -> bool {
+        self.oidc_issuer.is_some() || self.github_client_id.is_some()
+    }
+
     fn validate(&self) -> Result<()> {
         if self.jwt_secret.chars().count() < 32 {
             bail!("REDOOST_JWT_SECRET must be at least 32 characters");
@@ -127,8 +144,11 @@ impl Settings {
         {
             bail!("OIDC needs a client ID and secret");
         }
-        if self.oidc_issuer.is_some() == self.dev_sign_in {
-            bail!("Set either an OIDC issuer or dev sign-in, not both");
+        if self.github_client_id.is_some() && self.github_client_secret.is_none() {
+            bail!("GitHub sign-in needs a client secret");
+        }
+        if self.has_provider() == self.dev_sign_in {
+            bail!("Set either a sign-in provider or dev sign-in, not both");
         }
         Ok(())
     }

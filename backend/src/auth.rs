@@ -13,7 +13,7 @@ use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -22,7 +22,7 @@ use crate::error::{ApiError, ApiResult, parse_body};
 use crate::models::{
     ApiToken, ApiTokenCreate, CliLoginClaim, Scope, SignIn, TokenSource, User, now,
 };
-use crate::oidc;
+use crate::{github, oidc};
 
 const TOKEN_LIFETIME: TimeDelta = TimeDelta::days(30);
 const CLI_LOGIN_LIFETIME: TimeDelta = TimeDelta::minutes(10);
@@ -46,8 +46,8 @@ pub fn router(settings: &Settings) -> Router<AppState> {
         .route("/api/auth/cli", post(start_cli_login))
         .route("/api/auth/cli/{login_id}", post(approve_cli_login))
         .route("/api/auth/cli/{login_id}/token", post(claim_cli_login));
-    // Only one way to sign in is served, depending on the settings
-    if settings.oidc_issuer.is_some() {
+    // Dev sign-in is never served next to real providers
+    if settings.has_provider() {
         router.route("/api/auth/token", post(sign_in))
     } else {
         router.route("/api/auth/dev", post(sign_in_as_dev))
@@ -237,21 +237,31 @@ async fn find_user(db: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<User>
 
 async fn read_config(State(state): State<AppState>) -> ApiResult<Json<Value>> {
     let settings = &state.settings;
-    let (Some(_), Some(client_id)) = (&settings.oidc_issuer, &settings.oidc_client_id) else {
-        return Ok(Json(json!({"oidc": null, "dev": settings.dev_sign_in})));
+    let oidc = match (&settings.oidc_issuer, &settings.oidc_client_id) {
+        (Some(_), Some(client_id)) => {
+            let metadata = oidc::read_metadata(&state)
+                .await
+                .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, error.0))?;
+            json!({
+                "provider": settings.oidc_provider,
+                "authorization_endpoint": metadata.authorization_endpoint,
+                "client_id": client_id,
+                "scope": oidc::SCOPE,
+            })
+        }
+        _ => Value::Null,
     };
-    let metadata = oidc::read_metadata(&state)
-        .await
-        .map_err(|error| ApiError::new(StatusCode::BAD_GATEWAY, error.0))?;
-    Ok(Json(json!({
-        "oidc": {
-            "provider": settings.oidc_provider,
-            "authorization_endpoint": metadata.authorization_endpoint,
+    let github = settings.github_client_id.as_ref().map(|client_id| {
+        json!({
+            "provider": Provider::Github,
+            "authorization_endpoint": settings.github_endpoints.authorization_endpoint,
             "client_id": client_id,
-            "scope": oidc::SCOPE,
-        },
-        "dev": false,
-    })))
+            "scope": github::SCOPE,
+        })
+    });
+    Ok(Json(
+        json!({"oidc": oidc, "github": github, "dev": settings.dev_sign_in}),
+    ))
 }
 
 async fn read_user(State(state): State<AppState>, principal: Principal) -> Json<Me> {
@@ -564,32 +574,67 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
             == 0
 }
 
-/// Finds or creates the user in one statement, keeping their details current.
+/// Finds or creates the user, keeping their details current. Someone new to the
+/// provider gets the account that has their email, when there is one.
 pub async fn sign_in_user(
-    db: &mut PgConnection,
+    db: &PgPool,
     provider: Provider,
-    subject: &str,
-    email: Option<&str>,
-    name: Option<&str>,
-    picture: Option<&str>,
+    info: &oidc::UserInfo,
 ) -> sqlx::Result<User> {
-    sqlx::query_as(
+    let mut tx = db.begin().await?;
+    // One at a time, so signing in twice at once can't make two accounts
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('redoost:sign-in'))")
+        .execute(&mut *tx)
+        .await?;
+    let mut user_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT user_id FROM identity WHERE provider = $1 AND subject = $2")
+            .bind(provider)
+            .bind(&info.sub)
+            .fetch_optional(&mut *tx)
+            .await?;
+    // Both emails are verified, as others aren't kept. A second account at the same
+    // provider stays separate, since its email may have changed hands
+    if user_id.is_none() {
+        user_id = sqlx::query_scalar(
+            "SELECT id FROM users
+             WHERE lower(email) = lower($1) AND NOT EXISTS (
+                 SELECT FROM identity WHERE user_id = users.id AND provider = $2)
+             ORDER BY created_at LIMIT 1",
+        )
+        .bind(&info.email)
+        .bind(provider)
+        .fetch_optional(&mut *tx)
+        .await?;
+    }
+    let user: User = sqlx::query_as(
         "INSERT INTO users (id, provider, subject, email, name, picture, created_at, last_seen_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
-         ON CONFLICT (provider, subject) DO UPDATE
-         SET email = excluded.email, name = excluded.name, picture = excluded.picture,
+         ON CONFLICT (id) DO UPDATE
+         SET provider = excluded.provider, subject = excluded.subject, email = excluded.email,
+             name = excluded.name, picture = excluded.picture,
              last_seen_at = excluded.last_seen_at
          RETURNING *",
     )
-    .bind(Uuid::new_v4())
+    .bind(user_id.unwrap_or_else(Uuid::new_v4))
     .bind(provider)
-    .bind(subject)
-    .bind(email)
-    .bind(name)
-    .bind(picture)
+    .bind(&info.sub)
+    .bind(&info.email)
+    .bind(&info.name)
+    .bind(&info.picture)
     .bind(now())
-    .fetch_one(db)
-    .await
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO identity (provider, subject, user_id) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(provider)
+    .bind(&info.sub)
+    .bind(user.id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(user)
 }
 
 fn session(settings: &Settings, user: User) -> Json<Token> {
@@ -603,35 +648,29 @@ fn session(settings: &Settings, user: User) -> Json<Token> {
 }
 
 async fn sign_in_as_dev(State(state): State<AppState>) -> ApiResult<Json<Token>> {
-    let mut db = state.db.acquire().await?;
-    // Google's subjects are numeric, so this can't be a real account
-    let user = sign_in_user(
-        &mut db,
-        Provider::Google,
-        "dev",
-        Some("dev@localhost"),
-        Some("Dev User"),
-        None,
-    )
-    .await?;
+    let info = oidc::UserInfo {
+        // Google's subjects are numeric, so this can't be a real account
+        sub: "dev".into(),
+        email: Some("dev@localhost".into()),
+        email_verified: true,
+        name: Some("Dev User".into()),
+        picture: None,
+    };
+    let user = sign_in_user(&state.db, Provider::Google, &info).await?;
     Ok(session(&state.settings, user))
 }
 
 async fn sign_in(State(state): State<AppState>, body: Bytes) -> ApiResult<Json<Token>> {
     let body: SignIn = parse_body(&body)?;
-    let info = oidc::read_userinfo(&state, &body.code, &body.code_verifier, &body.redirect_uri)
-        .await
-        .map_err(|error| ApiError::new(StatusCode::BAD_REQUEST, error.0))?;
-    let mut db = state.db.acquire().await?;
-    // Kept current, since users can change them at the provider
-    let user = sign_in_user(
-        &mut db,
-        state.settings.oidc_provider,
-        &info.sub,
-        info.email.as_deref(),
-        info.name.as_deref(),
-        info.picture.as_deref(),
-    )
-    .await?;
+    let (code, verifier, redirect_uri) = (&body.code, &body.code_verifier, &body.redirect_uri);
+    let (provider, info) = if body.provider == Some(Provider::Github) {
+        let info = github::read_userinfo(&state, code, verifier, redirect_uri).await;
+        (Provider::Github, info)
+    } else {
+        let info = oidc::read_userinfo(&state, code, verifier, redirect_uri).await;
+        (state.settings.oidc_provider, info)
+    };
+    let info = info.map_err(|error| ApiError::new(StatusCode::BAD_REQUEST, error.0))?;
+    let user = sign_in_user(&state.db, provider, &info).await?;
     Ok(session(&state.settings, user))
 }

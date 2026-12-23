@@ -29,6 +29,7 @@ async fn migrations_create_the_schema_once() {
         "cli_login",
         "deployment",
         "discarded_folder",
+        "identity",
         "slug_offer",
         "users",
         "version",
@@ -72,4 +73,11 @@ async fn native_schema_keeps_existing_rows() {
     .unwrap();
     assert_eq!(owner, "01234567-89ab-cdef-0123-456789abcdef");
     assert_eq!(scopes, ["read", "publish"]);
+    // Users from before other providers keep their account
+    let identity: (String, String) =
+        sqlx::query_as("SELECT subject, user_id::text FROM identity WHERE provider = 'google'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(identity, ("subject".into(), owner));
 }

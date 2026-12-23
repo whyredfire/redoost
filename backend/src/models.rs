@@ -185,13 +185,13 @@ impl VersionInfo {
 #[derive(Clone, Debug, Serialize, sqlx::FromRow)]
 pub struct User {
     pub id: Uuid,
-    /// Who the user signs in with
+    /// Who the user last signed in with
     pub provider: Provider,
     pub email: Option<String>,
     pub name: Option<String>,
     /// Profile picture URL from the provider
     pub picture: Option<String>,
-    /// The provider's stable ID for the user; emails can change, so users are found by this
+    /// The provider's stable ID for the user; emails can change, so users are found by these, in identity
     #[serde(skip)]
     pub subject: String,
     #[serde(skip)]
@@ -588,6 +588,9 @@ pub struct SignIn {
     pub code_verifier: String,
     /// Redirect URI the code was requested with
     pub redirect_uri: String,
+    /// Who the code is from; the OIDC provider unless it's github
+    #[serde(default)]
+    pub provider: Option<Provider>,
 }
 
 #[cfg(test)]

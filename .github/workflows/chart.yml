@@ -28,6 +28,6 @@ jobs:
           version: v4.3.3
       # The policies are optional
       - run: helm lint --strict chart --set "$VALUES"
-      - run: helm lint --strict chart --set "$VALUES,networkPolicy.enabled=true"
+      - run: helm lint --strict chart --set "$VALUES,networkPolicy.enabled=true,auth.github.clientId=redoost"
       # Linting only warns about missing required values, so rendering checks them
       - run: helm template chart --set "$VALUES" > /dev/null

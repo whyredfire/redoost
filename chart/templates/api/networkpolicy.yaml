@@ -32,6 +32,11 @@ spec:
         {{- toYaml .Values.networkPolicy.oidc | nindent 8 }}
       ports:
         - port: {{ include "redoost.oidcPort" . }}
+    {{- if .Values.auth.github.clientId }}
+    # GitHub's addresses change, so any destination is allowed
+    - ports:
+        - port: 443
+    {{- end }}
     - to:
         {{- toYaml .Values.networkPolicy.database | nindent 8 }}
       ports:

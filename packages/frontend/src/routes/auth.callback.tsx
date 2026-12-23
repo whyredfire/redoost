@@ -2,8 +2,8 @@ import { errorMessage } from "@redoost/shared";
 import { createFileRoute, redirect } from "@tanstack/solid-router";
 import type { ErrorComponentProps } from "@tanstack/solid-router";
 
-import { Button } from "@/components/ui/button";
-import { finishSignIn, signIn } from "@/lib/auth";
+import { SignInButtons } from "@/components/sign-in-prompt";
+import { finishSignIn } from "@/lib/auth";
 import type { Callback } from "@/lib/auth";
 
 const isString = (value: unknown): value is string => typeof value === "string";
@@ -16,7 +16,7 @@ const SignInFailed = (props: ErrorComponentProps) => (
     <p role="alert" class="text-muted-foreground text-sm">
       {errorMessage(props.error)}
     </p>
-    <Button onClick={signIn}>Try again</Button>
+    <SignInButtons />
   </div>
 );
 

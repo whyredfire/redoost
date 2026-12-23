@@ -55,8 +55,13 @@ auth:
     provider: google
     clientId: ""
     clientSecret: ""
-  # Secret with REDOOST_JWT_SECRET and REDOOST_OIDC_CLIENT_SECRET, used instead
-  # of the secrets above
+  # A GitHub OAuth app to offer as well, with the same redirect URI; an empty
+  # client ID turns it off
+  github:
+    clientId: ""
+    clientSecret: ""
+  # Secret with REDOOST_JWT_SECRET, REDOOST_OIDC_CLIENT_SECRET, and, with GitHub
+  # on, REDOOST_GITHUB_CLIENT_SECRET, used instead of the secrets above
   existingSecret: ""
 
 # Postgres database, e.g. postgres://user:password@host:5432/redoost;

@@ -91,15 +91,19 @@ export interface TokenRequest {
   expires_at: string | null;
 }
 
-export type Provider = "google";
+export type Provider = "google" | "github";
+
+export interface ProviderConfig {
+  provider: Provider;
+  authorization_endpoint: string;
+  client_id: string;
+  scope: string;
+}
 
 export interface AuthConfig {
-  oidc: {
-    provider: Provider;
-    authorization_endpoint: string;
-    client_id: string;
-    scope: string;
-  } | null;
+  oidc: ProviderConfig | null;
+  /** Missing from servers older than GitHub sign-in */
+  github?: ProviderConfig | null;
   dev: boolean;
 }
 

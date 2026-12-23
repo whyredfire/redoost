@@ -44,6 +44,7 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
 use redoost_api::AppState;
 use redoost_api::config::Settings;
+use redoost_api::oidc::OidcMetadata;
 use redoost_api::storage::Storage;
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -92,6 +93,7 @@ pub async fn serial() -> MutexGuard<'static, ()> {
     // Tests use dev sign-in, and report a development build
     for name in [
         "REDOOST_OIDC_ISSUER",
+        "REDOOST_GITHUB_CLIENT_ID",
         "REDOOST_VERSION",
         "REDOOST_UPLOAD_WINDOW",
         "REDOOST_MAX_ACCOUNT_SIZE",
@@ -414,6 +416,7 @@ pub struct FakeProvider {
     pub base: String,
     requests: Arc<Mutex<Vec<&'static str>>>,
     user: Arc<Mutex<Value>>,
+    github: Arc<Mutex<(Value, Value)>>,
     token_status: StatusCode,
     configuration: Option<&'static str>,
 }
@@ -441,6 +444,7 @@ impl FakeProvider {
                 "email_verified": true,
                 "name": "Ada Lovelace",
             }))),
+            github: Arc::default(),
             token_status,
             configuration,
         };
@@ -451,6 +455,9 @@ impl FakeProvider {
             )
             .route("/token", post(token_endpoint))
             .route("/userinfo", get(userinfo_endpoint))
+            .route("/github/token", post(github_token_endpoint))
+            .route("/github/user", get(github_user_endpoint))
+            .route("/github/user/emails", get(github_emails_endpoint))
             .with_state(provider.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         provider
@@ -472,6 +479,23 @@ impl FakeProvider {
         settings.oidc_issuer = Some(self.issuer.parse().unwrap());
         settings.oidc_client_id = Some("redoost".into());
         settings.oidc_client_secret = Some("client-secret".into());
+    }
+
+    /// Turns on GitHub sign-in too, served by this provider.
+    pub fn configure_github(&self, settings: &mut Settings) {
+        settings.dev_sign_in = false;
+        settings.github_client_id = Some("github".into());
+        settings.github_client_secret = Some("github-secret".into());
+        settings.github_endpoints = OidcMetadata {
+            authorization_endpoint: format!("{}/github/authorize", self.base),
+            token_endpoint: format!("{}/github/token", self.base),
+            userinfo_endpoint: format!("{}/github/user", self.base),
+        };
+    }
+
+    /// Who signs in with GitHub next, and their email addresses.
+    pub fn set_github_user(&self, user: Value, emails: Value) {
+        *self.github.lock().unwrap() = (user, emails);
     }
 
     fn record(&self, request: &'static str) {
@@ -521,6 +545,63 @@ async fn userinfo_endpoint(
     provider.record("userinfo");
     assert_eq!(headers["authorization"], "Bearer access");
     Json(provider.user.lock().unwrap().clone())
+}
+
+/// Answers like GitHub: errors come with status 200, and forms unless asked for JSON.
+async fn github_token_endpoint(
+    State(provider): State<FakeProvider>,
+    headers: HeaderMap,
+    Form(form): Form<HashMap<String, String>>,
+) -> Json<Value> {
+    assert_eq!(headers["accept"], "application/json");
+    let expected = [
+        ("client_id", "github"),
+        ("client_secret", "github-secret"),
+        ("code", "code"),
+        ("code_verifier", "verifier"),
+        ("redirect_uri", REDIRECT_URI),
+    ];
+    assert_eq!(
+        form,
+        HashMap::from(expected.map(|(k, v)| (k.to_string(), v.to_string())))
+    );
+    Json(if provider.token_status.is_success() {
+        json!({"access_token": "github-access", "token_type": "bearer"})
+    } else {
+        json!({"error": "bad_verification_code"})
+    })
+}
+
+fn check_github_headers(headers: &HeaderMap) {
+    assert_eq!(headers["authorization"], "Bearer github-access");
+    assert!(headers.contains_key("user-agent"));
+}
+
+async fn github_user_endpoint(
+    State(provider): State<FakeProvider>,
+    headers: HeaderMap,
+) -> Json<Value> {
+    check_github_headers(&headers);
+    Json(provider.github.lock().unwrap().0.clone())
+}
+
+async fn github_emails_endpoint(
+    State(provider): State<FakeProvider>,
+    headers: HeaderMap,
+) -> Json<Value> {
+    check_github_headers(&headers);
+    Json(provider.github.lock().unwrap().1.clone())
+}
+
+/// Exchanges a code from GitHub for a sign-in.
+pub async fn sign_in_with_github(app: &TestApp) -> Reply {
+    let body = json!({
+        "code": "code",
+        "code_verifier": "verifier",
+        "redirect_uri": REDIRECT_URI,
+        "provider": "github",
+    });
+    app.post("/api/auth/token", ANONYMOUS, body).await
 }
 
 /// Exchanges a code for a sign-in, as the dashboard does after the provider redirects.

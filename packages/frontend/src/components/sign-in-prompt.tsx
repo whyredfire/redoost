@@ -1,12 +1,25 @@
 import { errorMessage } from "@redoost/shared";
+import type { Provider } from "@redoost/shared";
 import { Link, useRouter } from "@tanstack/solid-router";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { EmptyState } from "@/components/empty-state";
 import { LogIn } from "@/components/icons";
 import { ProviderLogo } from "@/components/provider-logo";
 import { Button } from "@/components/ui/button";
-import { authConfig, providerNames, signIn, signInAsDev } from "@/lib/auth";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  authConfig,
+  providerNames,
+  signIn,
+  signInAsDev,
+  signInProviders,
+} from "@/lib/auth";
 import { cn } from "@/lib/cn";
 
 interface SignInPromptProps {
@@ -21,15 +34,15 @@ const useSignIn = () => {
   const router = useRouter();
   const [error, setError] = createSignal("");
 
-  const start = async () => {
+  const start = async (provider: Provider) => {
     setError("");
 
     try {
-      if (authConfig()?.dev && !authConfig()?.oidc) {
+      if (authConfig()?.dev) {
         await signInAsDev();
         await router.invalidate();
       } else {
-        await signIn();
+        await signIn(provider);
       }
     } catch (error_) {
       setError(errorMessage(error_));
@@ -39,19 +52,14 @@ const useSignIn = () => {
   return { error, setError, start };
 };
 
-const provider = () => authConfig()?.oidc?.provider ?? "google";
-
-const SignInLabel = (props: { short?: boolean }) => (
-  <Show
-    when={!authConfig()?.dev || authConfig()?.oidc}
-    fallback="Sign in as dev user"
-  >
-    <ProviderLogo provider={provider()} />
+const SignInLabel = (props: { provider: Provider; short?: boolean }) => (
+  <Show when={!authConfig()?.dev} fallback="Sign in as dev user">
+    <ProviderLogo provider={props.provider} />
     <span>
       Sign in
       <span class={cn(props.short && "max-sm:sr-only")}>
         {" "}
-        with {providerNames[provider()]}
+        with {providerNames[props.provider]}
       </span>
     </span>
   </Show>
@@ -82,14 +90,23 @@ const SignInTerms = (props: { class?: string }) => (
   </p>
 );
 
-const SignInButton = () => {
+export const SignInButtons = () => {
   const { error, start } = useSignIn();
 
   return (
     <div class="flex flex-col items-center">
-      <Button class={cn(!authConfig() && "invisible")} onClick={start}>
-        <SignInLabel />
-      </Button>
+      <div class={cn("flex flex-col gap-2", !authConfig() && "invisible")}>
+        <For each={signInProviders()}>
+          {(provider, index) => (
+            <Button
+              variant={index() === 0 ? "default" : "outline"}
+              onClick={() => start(provider)}
+            >
+              <SignInLabel provider={provider} />
+            </Button>
+          )}
+        </For>
+      </div>
       <SignInTerms class="mt-4" />
       <Show when={error()}>
         <p role="alert" class="text-destructive mt-3 text-sm">
@@ -107,7 +124,7 @@ export const SignInPrompt = (props: SignInPromptProps) => (
     description={props.description}
     class={cn("justify-center", props.class)}
   >
-    <SignInButton />
+    <SignInButtons />
   </EmptyState>
 );
 
@@ -126,9 +143,42 @@ export const HeaderSignIn = () => {
 
   return (
     <div class={cn("relative ml-1", !authConfig() && "invisible")}>
-      <Button size="sm" variant="outline" onClick={start}>
-        <SignInLabel short />
-      </Button>
+      <Show
+        when={signInProviders().length > 1}
+        fallback={
+          <For each={signInProviders()}>
+            {(provider) => (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => start(provider)}
+              >
+                <SignInLabel provider={provider} short />
+              </Button>
+            )}
+          </For>
+        }
+      >
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={(trigger) => (
+              <Button {...trigger} size="sm" variant="outline" />
+            )}
+          >
+            Sign in
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="bottom" align="end">
+            <For each={signInProviders()}>
+              {(provider) => (
+                <DropdownMenuItem onSelect={() => start(provider)}>
+                  <ProviderLogo provider={provider} />
+                  Continue with {providerNames[provider]}
+                </DropdownMenuItem>
+              )}
+            </For>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </Show>
       <Show when={error()}>
         <p
           role="alert"

@@ -11,7 +11,10 @@ import {
   tokenKey,
 } from "./session";
 
-export const providerNames: Record<Provider, string> = { google: "Google" };
+export const providerNames: Record<Provider, string> = {
+  google: "Google",
+  github: "GitHub",
+};
 
 const signInKey = "redoost.sign-in";
 const redirectUri = `${location.origin}/auth/callback`;
@@ -58,6 +61,16 @@ const [config, setConfig] = createSignal<AuthConfig | null>(null);
 /** How people sign in; null until the API answers. */
 export const authConfig = config;
 
+const configured = (loaded: AuthConfig | null) =>
+  [loaded?.oidc, loaded?.github].filter((entry) => !!entry);
+
+/** Who people can sign in with; Google until the API says otherwise. */
+export const signInProviders = () => {
+  const providers = configured(authConfig()).map(({ provider }) => provider);
+
+  return providers.length > 0 ? providers : (["google"] satisfies Provider[]);
+};
+
 void loadAuthConfig().then(setConfig);
 
 void checkToken();
@@ -80,16 +93,19 @@ const base64url = (bytes: Uint8Array) =>
 const randomString = () =>
   base64url(crypto.getRandomValues(new Uint8Array(32)));
 
-export const signIn = async () => {
-  let oidc = authConfig()?.oidc;
+const providerConfig = (provider: Provider) =>
+  configured(authConfig()).find((entry) => entry.provider === provider);
 
-  if (!oidc) {
+export const signIn = async (provider: Provider) => {
+  let chosen = providerConfig(provider);
+
+  if (!chosen) {
     const latest = await loadAuthConfig();
     setConfig(latest);
-    ({ oidc } = latest);
+    chosen = configured(latest).find((entry) => entry.provider === provider);
   }
 
-  if (!oidc) {
+  if (!chosen) {
     throw new Error(
       "Signing in isn't available right now. Try again in a moment."
     );
@@ -105,15 +121,20 @@ export const signIn = async () => {
 
   sessionStorage.setItem(
     signInKey,
-    JSON.stringify({ state, verifier, returnTo: location.pathname })
+    JSON.stringify({
+      provider,
+      state,
+      verifier,
+      returnTo: location.href.startsWith(redirectUri) ? "/" : location.pathname,
+    })
   );
 
-  const url = new URL(oidc.authorization_endpoint);
+  const url = new URL(chosen.authorization_endpoint);
   url.search = new URLSearchParams({
     response_type: "code",
-    client_id: oidc.client_id,
+    client_id: chosen.client_id,
     redirect_uri: redirectUri,
-    scope: oidc.scope,
+    scope: chosen.scope,
     state,
     code_challenge: base64url(new Uint8Array(digest)),
     code_challenge_method: "S256",
@@ -136,6 +157,7 @@ export const finishSignIn = async ({ code, state, error }: Callback) => {
   }
 
   const started: {
+    provider: Provider;
     state: string;
     verifier: string;
     returnTo: string;
@@ -145,7 +167,9 @@ export const finishSignIn = async ({ code, state, error }: Callback) => {
     throw new Error("This sign-in link has expired. Sign in again.");
   }
 
-  saveSignIn(await api().signIn(code, started.verifier, redirectUri));
+  saveSignIn(
+    await api().signIn(started.provider, code, started.verifier, redirectUri)
+  );
   clearSession();
 
   return started.returnTo;

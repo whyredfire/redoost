@@ -50,7 +50,10 @@ async fn config_with_dev_sign_in() {
     let app = TestApp::start().await;
     let response = app.get("/api/auth/config", ANONYMOUS).await;
 
-    assert_eq!(response.body, json!({"oidc": null, "dev": true}));
+    assert_eq!(
+        response.body,
+        json!({"oidc": null, "github": null, "dev": true})
+    );
 }
 
 #[tokio::test]
@@ -613,6 +616,7 @@ async fn config_with_sign_in() {
                 "client_id": "redoost",
                 "scope": "openid email profile",
             },
+            "github": null,
             "dev": false,
         })
     );
