@@ -21,7 +21,8 @@ const SectionHeading = (props: { title: string; children?: JSX.Element }) => (
   </div>
 );
 
-const panel = "bg-border shadow-raised grid gap-px overflow-hidden rounded-2xl";
+const panel =
+  "bg-border bg-clip-padding grid gap-px overflow-hidden rounded-2xl border";
 
 const pad = "px-4 sm:px-6";
 
