@@ -9,6 +9,10 @@ redoost publishes a static site and gives it a shareable address, with no
 build step. It takes a finished site: a folder with `index.html` at its root, a
 .zip of one, or a single HTML file. Build the project first if it needs it.
 
+Published sites are public to anyone with the address. Before publishing, make
+sure the site holds no secrets, such as API keys, and no private data, and ask the
+user if you aren't sure. Dotfiles like `.env` and `.git` are left out by themselves.
+
 By default, files can be up to 20 MiB, sites up to 150 MiB and 2000 files, and
 each account's sites up to 500 MiB in total.
 

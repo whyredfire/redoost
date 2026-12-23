@@ -1,15 +1,31 @@
 # redoost
 
-> Publish a static site and get a shareable address, with no build step.
+> Publish a static site and get a shareable address, with no build step. Updates keep the same address, and earlier versions can be restored.
 
 ## For AI agents
 
-Use redoost when you can run shell commands and have a finished static site: a build folder with `index.html` at its root, a .zip of one, or a single HTML file.
+Use redoost when you can run shell commands and have a finished static site: a build folder with `index.html` at its root, a .zip of one, or a single HTML file. It doesn't run builds or server code.
 
-Follow the redoost skill, which covers installing the CLI, signing in, previewing, publishing, and managing sites:
+Published sites are public to anyone with the address, so don't publish secrets or private data.
 
-https://raw.githubusercontent.com/whyredfire/redoost/main/skills/redoost/SKILL.md
+- Set the user up, with the skill, the CLI, and a sign-in: follow [/agent-setup.md](/agent-setup.md)
+- Every command and how to use it: [the redoost skill](https://raw.githubusercontent.com/whyredfire/redoost/main/skills/redoost/SKILL.md), or install it with `npx skills add whyredfire/redoost`
 
-To keep it for later, install it with `npx skills add whyredfire/redoost`.
+## Quick start
 
-To set the user up for later, with the skill, the CLI, and a sign-in, follow /agent-setup.md on this site.
+```sh
+npm install -g redoost        # Node.js 20 or later, or: bunx redoost <command>
+redoost whoami                # fails if the user isn't signed in
+redoost login                 # prints a link for the user to open, then waits
+redoost publish ./dist --description "Pricing page draft" --json   # prints url and slug
+redoost publish ./dist --update <slug> --json                      # same address, new version
+redoost publish ./dist --expires 2026-12-31 --json                 # goes offline by itself
+redoost rollback <slug>                                            # back to the version before
+```
+
+Where nobody can open a link, as in CI, set `REDOOST_TOKEN` to an API token from the dashboard's settings.
+
+## More
+
+- [Source code and self-hosting](https://github.com/whyredfire/redoost)
+- [Privacy Policy](/privacy) and [Terms of Service](/terms)
