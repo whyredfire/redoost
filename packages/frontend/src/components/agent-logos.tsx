@@ -1,39 +1,26 @@
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
 
+import antigravity from "@/assets/agents/antigravity.svg";
 import claude from "@/assets/agents/claude.svg";
 import codex from "@/assets/agents/codex.png";
 import cursor from "@/assets/agents/cursor.svg";
-import opencodeDark from "@/assets/agents/opencode-dark.svg";
-import opencodeLight from "@/assets/agents/opencode-light.svg";
 import { cn } from "@/lib/cn";
 
-const agents: { name: string; logo: string; dark?: string }[] = [
+const agents: { name: string; logo: string }[] = [
   { name: "Claude", logo: claude },
   { name: "Codex", logo: codex },
   { name: "Cursor", logo: cursor },
-  { name: "OpenCode", logo: opencodeLight, dark: opencodeDark },
+  { name: "Antigravity", logo: antigravity },
 ];
 
 export const AgentLogos = (props: { class?: string }) => (
-  <span class={cn("flex items-center gap-1.5", props.class)} aria-hidden="true">
+  <span
+    class={cn("flex items-center -space-x-0.5", props.class)}
+    aria-hidden="true"
+  >
     <For each={agents}>
-      {({ name, logo, dark }) => (
-        <span class="contents">
-          <img
-            src={logo}
-            alt=""
-            title={name}
-            class={cn("h-3.5 w-auto", dark && "dark:hidden")}
-          />
-          <Show when={dark}>
-            <img
-              src={dark}
-              alt=""
-              title={name}
-              class="hidden h-3.5 w-auto dark:block"
-            />
-          </Show>
-        </span>
+      {({ name, logo }) => (
+        <img src={logo} alt="" title={name} class="size-3.5 object-contain" />
       )}
     </For>
   </span>

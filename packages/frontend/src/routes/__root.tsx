@@ -10,26 +10,24 @@ import {
 import { For, Show } from "solid-js";
 
 import { AccountMenu } from "@/components/account-menu";
-import { AgentPromptButton } from "@/components/agent-prompt-button";
-import { PageHeading } from "@/components/page-heading";
+import { NotFound } from "@/components/not-found";
 import { HeaderSignIn } from "@/components/sign-in-prompt";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { buttonVariants } from "@/components/ui/button";
 import { signOut, signedInUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
-import { frame, inset } from "@/lib/layout";
+import { container } from "@/lib/layout";
 import { useToken } from "@/lib/session";
 import { useUpload } from "@/lib/upload";
 
 const navClass =
-  "text-sm transition-colors hover:text-foreground data-[status=active]:text-foreground";
+  "text-sm pointer-coarse:py-3 transition-colors hover:text-foreground data-[status=active]:text-foreground";
 
 const footerLink =
-  "whitespace-nowrap underline-offset-4 hover:text-foreground hover:underline";
+  "whitespace-nowrap pointer-coarse:inline-block pointer-coarse:py-3 underline-offset-4 hover:text-foreground hover:underline";
 
 const contentWidth = (pathname: string) => {
   if (pathname === "/") {
-    return "flex max-w-none flex-col p-0 sm:p-0 lg:p-0";
+    return "flex max-w-none flex-col py-0 sm:py-0";
   }
 
   if (
@@ -73,11 +71,18 @@ const Layout = () => {
   return (
     <div class="flex min-h-screen flex-col">
       <HeadContent />
+      <a
+        href="#main"
+        class="bg-primary text-primary-foreground sr-only top-2 left-2 z-20 rounded-lg px-4 py-2 text-sm focus:not-sr-only focus:fixed"
+      >
+        Skip to content
+      </a>
       <header class="bg-background/80 sticky top-0 z-10 border-b backdrop-blur">
-        <div class={cn(frame, inset, "flex h-14 items-center gap-4 sm:gap-6")}>
+        <div class={cn(container, "flex h-14 items-center gap-3 sm:gap-6")}>
           <Link
             to="/"
-            class="flex items-center gap-2 font-semibold"
+            translate="no"
+            class="flex items-center gap-2 font-semibold pointer-coarse:py-2 pointer-coarse:pr-2"
             onClick={startFresh}
           >
             <span class="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-lg text-xs">
@@ -85,7 +90,7 @@ const Layout = () => {
             </span>
             <span class="sr-only sm:not-sr-only">redoost</span>
           </Link>
-          <nav class="flex gap-5">
+          <nav aria-label="Main" class="flex gap-3 sm:gap-5">
             <Link
               to="/"
               class={`${navClass} ${pathname() === "/publish" ? "text-foreground" : "text-muted-foreground"}`}
@@ -99,7 +104,6 @@ const Layout = () => {
             </Link>
           </nav>
           <div class="ml-auto flex items-center gap-1">
-            <AgentPromptButton />
             <ThemeToggle />
             <Show when={token()} fallback={<HeaderSignIn />}>
               <AccountMenu user={signedInUser()} onSignOut={leave} />
@@ -108,11 +112,12 @@ const Layout = () => {
         </div>
       </header>
 
-      <div class={cn(frame, "flex flex-1 flex-col")}>
+      <div class={cn(container, "flex flex-1 flex-col")}>
         <main
+          id="main"
+          tabindex={-1}
           class={cn(
-            inset,
-            "mx-auto w-full flex-1 py-10 sm:py-12",
+            "mx-auto w-full flex-1 py-10 outline-none sm:py-12",
             contentWidth(pathname())
           )}
         >
@@ -123,12 +128,14 @@ const Layout = () => {
       <footer class="border-t">
         <div
           class={cn(
-            frame,
-            inset,
+            container,
             "text-muted-foreground flex flex-col items-center gap-3 py-6 text-sm sm:flex-row sm:justify-between"
           )}
         >
-          <nav class="flex flex-wrap justify-center gap-x-4 gap-y-1 sm:gap-x-0">
+          <nav
+            aria-label="Footer"
+            class="flex flex-wrap justify-center gap-x-4 gap-y-1 sm:gap-x-0"
+          >
             <For each={footerLinks(Boolean(token()))}>
               {(link, index) => (
                 <>
@@ -158,24 +165,6 @@ const Layout = () => {
         </div>
       </footer>
     </div>
-  );
-};
-
-const NotFound = () => {
-  const pathname = useLocation({ select: (location) => location.pathname });
-
-  return (
-    <>
-      <PageHeading title="Page not found">
-        There's nothing at this address.
-      </PageHeading>
-      <p class="bg-muted/40 truncate rounded-xl border px-4 py-3 font-mono text-sm">
-        <span class="text-brand">404</span> {pathname()}
-      </p>
-      <Link to="/" class={buttonVariants({ className: "mt-6" })}>
-        Publish a site
-      </Link>
-    </>
   );
 };
 

@@ -18,7 +18,7 @@ const Progress = (
       {...others}
     >
       <ProgressPrimitive.ProgressTrack class="h-full">
-        <ProgressPrimitive.ProgressIndicator class="bg-primary h-full transition-all" />
+        <ProgressPrimitive.ProgressIndicator class="bg-primary h-full transition-[width]" />
       </ProgressPrimitive.ProgressTrack>
     </ProgressPrimitive.Progress>
   );

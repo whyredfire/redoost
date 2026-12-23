@@ -16,7 +16,7 @@ const Switch = (
     <SwitchPrimitive.Switch
       data-size={props.size ?? "default"}
       class={cn(
-        "group/switch focus-visible:border-ring focus-visible:ring-ring/50 data-[checked]:bg-primary not-data-[checked]:bg-input dark:not-data-[checked]:bg-input/80 inline-flex shrink-0 items-center rounded-full border border-transparent shadow-xs transition-all outline-none focus-visible:ring-[3px] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[size=default]:h-[1.15rem] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6",
+        "group/switch focus-visible:border-ring focus-visible:ring-ring/50 data-[checked]:bg-primary not-data-[checked]:bg-input dark:not-data-[checked]:bg-input/80 relative inline-flex shrink-0 items-center rounded-full border border-transparent shadow-xs transition-[background-color,box-shadow] outline-none focus-visible:ring-[3px] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[size=default]:h-[1.15rem] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6 pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
         props.class
       )}
       {...others}

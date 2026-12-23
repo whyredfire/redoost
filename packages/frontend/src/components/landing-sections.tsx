@@ -3,23 +3,13 @@ import type { Limits } from "@redoost/shared";
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 
-import {
-  Bot,
-  CalendarClock,
-  ChevronDown,
-  History,
-  KeyRound,
-  Pencil,
-  Power,
-  Route,
-  Server,
-} from "@/components/icons";
-import type { LucideIcon } from "@/components/icons";
+import { ExampleFlight } from "@/components/example-flight";
+import type { Example } from "@/components/example-flight";
+import { ChevronDown } from "@/components/icons";
 import { cn } from "@/lib/cn";
-import { inset } from "@/lib/layout";
 
 const SectionHeading = (props: { title: string; children?: JSX.Element }) => (
-  <div class={cn(inset, "space-y-3 border-t pt-14 pb-10")}>
+  <div class="space-y-3 pt-14 pb-10">
     <h2 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
       {props.title}
     </h2>
@@ -31,38 +21,37 @@ const SectionHeading = (props: { title: string; children?: JSX.Element }) => (
   </div>
 );
 
-const grid = "grid gap-px";
+const panel = "bg-border shadow-raised grid gap-px overflow-hidden rounded-2xl";
 
-const pad = "px-5 sm:px-8 lg:px-12";
-
-const cell = cn(
-  pad,
-  "bg-card hover:bg-muted group/cell py-8 transition-colors duration-200"
-);
+const pad = "px-4 sm:px-6";
 
 const benefits = [
   {
     amount: "1",
-    unit: "drop",
-    label: "and the site is live at its own address",
-  },
-  { amount: "0", unit: "config", label: "no build step, nothing to set up" },
-  {
-    amount: "32",
-    unit: "at once",
-    label: "parallel uploads that resume if interrupted",
+    unit: "link",
+    label: "the same after every update",
   },
   {
-    amount: "100%",
-    unit: "open source",
-    label: "MIT licensed, and yours to host",
+    amount: "No",
+    unit: "expiry",
+    label: "online until you take it down",
+  },
+  {
+    amount: "Agent",
+    unit: "ready",
+    label: "Claude Code, Codex, and more",
+  },
+  {
+    amount: "Open",
+    unit: "source",
+    label: "MIT licensed, yours to host",
   },
 ];
 
 export const Benefits = () => (
   <section
     aria-label="Benefits"
-    class="bg-background grid grid-cols-2 gap-px md:grid-cols-4"
+    class={cn(panel, "grid-cols-2 md:grid-cols-4")}
   >
     <For each={benefits}>
       {(benefit) => (
@@ -82,105 +71,53 @@ export const Benefits = () => (
   </section>
 );
 
-const steps = [
+const uses: Example[] = [
   {
-    title: "Drop a folder",
-    text: "A built site, a zip, or one HTML file. The limits are checked before anything uploads.",
+    title: "Decks and reports in HTML",
+    text: "A pitch, a slide deck, a trip plan, or a report your AI wrote as one HTML file. Send it like a PDF, and it looks better.",
+    href: "https://sweet-pike-2f3a.redoost.site",
   },
   {
-    title: "It goes straight to storage",
-    text: "Your browser uploads every file directly, checksummed, up to 32 at a time. If it's interrupted, pick the folder again to resume.",
+    title: "Little tools that run in the browser",
+    text: "A one-page app your AI built, like this dashboard that turns a car's drive log into charts. The file never leaves the browser.",
+    href: "https://practical-marten-ed6f.redoost.site",
   },
   {
-    title: "It's live at its own address",
-    text: "Each site gets a subdomain like brave-otter-1a2b and stays online until you take it down.",
-  },
-];
-
-export const HowItWorks = () => (
-  <section>
-    <SectionHeading title="How it works" />
-    <ol class={cn(grid, "md:grid-cols-3")}>
-      <For each={steps}>
-        {(step, index) => (
-          <li class={cn(cell, "space-y-2")}>
-            <p class="text-brand font-mono text-sm">0{index() + 1}</p>
-            <h3 class="font-medium">{step.title}</h3>
-            <p class="text-muted-foreground text-sm">{step.text}</p>
-          </li>
-        )}
-      </For>
-    </ol>
-  </section>
-);
-
-const features: { icon: LucideIcon; title: string; text: string }[] = [
-  {
-    icon: Route,
-    title: "Single-page apps just work",
-    text: "Unknown paths serve index.html. Add a 404.html and it becomes the site's 404 page instead.",
+    title: "Review links that tidy up",
+    text: "Send a mockup that goes offline on Friday, so nothing is left lying around once the review is done.",
+    href: "https://corking-angler-de9b.redoost.site",
   },
   {
-    icon: History,
-    title: "Versions and rollback",
-    text: "Update a site with a new version, and go back to an earlier one in a click.",
+    title: "CI reports you can open",
+    text: "Playwright, coverage, or Storybook output as a link on the pull request, with a token that can only publish.",
+    href: "https://unbeatable-oryx-4f5a.redoost.site",
   },
   {
-    icon: CalendarClock,
-    title: "Expiry dates",
-    text: "Have a site go offline on a set date, or keep it up for good.",
-  },
-  {
-    icon: Power,
-    title: "Offline, not deleted",
-    text: "Take a site offline and bring it back later, files and address intact.",
-  },
-  {
-    icon: Pencil,
-    title: "Descriptions",
-    text: "Note what each site is for, so a list of generated names stays readable.",
-  },
-  {
-    icon: KeyRound,
-    title: "Tokens for CI",
-    text: "Create API tokens that can only read, publish, or manage, for scripts and pipelines.",
-  },
-  {
-    icon: Bot,
-    title: "Works with your agent",
-    text: "One prompt sets up Claude Code, Codex, Cursor, or OpenCode to publish for you.",
-  },
-  {
-    icon: Server,
-    title: "Yours to run",
-    text: "Open source under MIT, with container images and a Helm chart to host it yourself.",
+    title: "Small things for friends",
+    text: "A birthday page, a wedding schedule, or a game jam build. Addresses are words, so you can say one out loud.",
+    href: "https://pet-kestrel-caf0.redoost.site",
   },
 ];
 
-export const Features = () => (
-  <section>
-    <SectionHeading title="Everything a quick site needs">
-      Publishing is one step, and the rest is there when you need it.
-    </SectionHeading>
-    <ul class={cn(grid, "sm:grid-cols-2 lg:grid-cols-4")}>
-      <For each={features}>
-        {(feature) => {
-          const Icon = feature.icon;
-
-          return (
-            <li class={cn(cell, "space-y-2")}>
-              <Icon class="text-muted-foreground group-hover/cell:text-brand mb-4 size-5 transition-[color,translate] duration-200 group-hover/cell:-translate-y-0.5" />
-              <h3 class="font-medium">{feature.title}</h3>
-              <p class="text-muted-foreground text-sm">{feature.text}</p>
-            </li>
-          );
-        }}
-      </For>
-    </ul>
-  </section>
+export const UseCases = () => (
+  <ExampleFlight
+    title="What people send with it"
+    text="Anything that ends up as HTML. More and more of it is written by an AI, and it deserves better than a file in a chat or a zip in a CI run."
+    examples={uses}
+  />
 );
 
 const questions = (limits: Limits) => [
+  {
+    question: "Who can see what I publish?",
+    answer:
+      "Anyone with the link. Addresses are hard to stumble on but not secret, so don't publish anything private. You can take a site offline or delete it at any time.",
+  },
+  {
+    question: "Can my coding agent publish for me?",
+    answer:
+      "Yes. Anything that can run a shell command can use the CLI, and the redoost skill teaches Claude Code, Codex, Cursor, Antigravity, and OpenCode to publish, check the page, and update it at the same link.",
+  },
   {
     question: "Where are my files stored?",
     answer:
@@ -193,12 +130,12 @@ const questions = (limits: Limits) => [
   {
     question: "How long do sites stay online?",
     answer:
-      "Until you take them offline or delete them, unless you give them an expiry date.",
+      "Until you take them offline or delete them, unless you give them an expiry date. Updates keep the same address, and you can go back to an earlier version.",
   },
   {
     question: "Do I need a build step or any config?",
     answer:
-      "No. Upload what you'd serve, like an index.html and its files. redoost doesn't build anything.",
+      "No. Upload what you'd serve, like an index.html and its files. redoost doesn't build anything. Single-page apps work too: unknown paths serve index.html, unless you add a 404.html.",
   },
   {
     question: "Can I run my own redoost?",
@@ -210,14 +147,14 @@ const questions = (limits: Limits) => [
 export const Faq = (props: { limits: Limits | null }) => (
   <section class="pb-16">
     <SectionHeading title="Frequently Asked Questions" />
-    <div class={cn(grid, "grid-cols-1")}>
+    <div class={panel}>
       <For each={questions(props.limits ?? defaultLimits)}>
         {(item) => (
           <details class="bg-card hover:bg-muted group transition-colors duration-200">
             <summary
               class={cn(
                 pad,
-                "flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-medium [&::-webkit-details-marker]:hidden"
+                "flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-medium -outline-offset-2 [&::-webkit-details-marker]:hidden"
               )}
             >
               {item.question}

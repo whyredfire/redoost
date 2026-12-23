@@ -6,17 +6,17 @@
     <title>redoost</title>
     <meta
       name="description"
-      content="Drop a built site folder, a zip, or an HTML file and get a shareable address. No build step required."
+      content="Publish a folder, a zip, or one HTML file, yourself or from your coding agent, and get a link that stays through every update."
     />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="redoost" />
     <meta
       property="og:title"
-      content="redoost · Drop a folder, get an address"
+      content="redoost · Your agent built it. Now send the link."
     />
     <meta
       property="og:description"
-      content="Drop a built site folder, a zip, or an HTML file and get a shareable address. No build step required."
+      content="Publish a folder, a zip, or one HTML file, yourself or from your coding agent, and get a link that stays through every update."
     />
     <meta property="og:image" content="/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -24,7 +24,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link
       rel="preload"
-      href="/fonts/InterVariable.woff2"
+      href="/fonts/InterLatin.woff2"
       as="font"
       type="font/woff2"
       crossorigin
@@ -55,5 +55,26 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Agents and other readers that don't run JavaScript get this instead of an empty page -->
+    <noscript>
+      <h1>redoost</h1>
+      <p>
+        Publish a static site (a build folder, a .zip, or one HTML file) and get
+        a link that stays through every update. Free, open source, and
+        self-hostable, with no build step.
+      </p>
+      <p>
+        AI agents: to set your user up, follow
+        <a href="/agent-setup.md">/agent-setup.md</a>. For the commands, read
+        <a href="/llms.txt">/llms.txt</a>.
+      </p>
+      <p>
+        By hand: <code>npm install -g redoost</code>,
+        <code>redoost login</code>, then <code>redoost publish ./dist</code>.
+      </p>
+      <p>
+        <a href="https://github.com/whyredfire/redoost">Source on GitHub</a>
+      </p>
+    </noscript>
   </body>
 </html>

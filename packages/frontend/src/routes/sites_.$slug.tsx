@@ -20,15 +20,17 @@ import { ExpirySelect } from "@/components/expiry-select";
 import { FolderDrop } from "@/components/folder-drop";
 import { ArrowLeft } from "@/components/icons";
 import { LoadError } from "@/components/load-error";
+import { PageHeading } from "@/components/page-heading";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { SiteAddress } from "@/components/site-address";
 import { SiteDescription } from "@/components/site-description";
-import { SitePreview } from "@/components/site-preview";
-import { Button } from "@/components/ui/button";
+import { SitePreview, SitePreviewSpace } from "@/components/site-preview";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { VersionList } from "@/components/version-list";
 import { api, signedInApi } from "@/lib/api";
-import { formatDate, formatTime, siteUrl } from "@/lib/format";
+import { sitesOrigin } from "@/lib/config";
+import { formatDate, formatExpiry, siteUrl } from "@/lib/format";
 import { usePageDrop } from "@/lib/page-drop";
 import { clearSession, loadSession, loadSignedIn } from "@/lib/session";
 import { useUpload } from "@/lib/upload";
@@ -42,7 +44,7 @@ const expiryNote = (site: Deployment) => {
     return `Expired on ${formatDate(site.expires_at)}. Pick a new date, or never, to put it back.`;
   }
 
-  return `Goes offline on ${formatDate(site.expires_at)} at ${formatTime(site.expires_at)}.`;
+  return `It ${formatExpiry(site.expires_at).replace("online", "stays online")}.`;
 };
 
 const onlineNote = (site: Deployment) => {
@@ -238,7 +240,7 @@ const SitePage = () => {
           <>
             <Link
               to="/sites"
-              class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm transition-colors"
+              class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm transition-colors pointer-coarse:py-3"
             >
               <ArrowLeft class="size-4" />
               Your sites
@@ -256,7 +258,14 @@ const SitePage = () => {
             <div class="mt-8 grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
               <div class="space-y-4">
                 <SiteAddress slug={shown().slug} live={live()} />
-                <Show when={live() && url()}>
+                <Show
+                  when={live() && url()}
+                  fallback={
+                    <Show when={live() && sitesOrigin() === undefined}>
+                      <SitePreviewSpace />
+                    </Show>
+                  }
+                >
                   {(href) => <SitePreview url={href()} />}
                 </Show>
                 <section
@@ -367,9 +376,21 @@ const SitePage = () => {
   );
 };
 
+const MissingSite = () => (
+  <>
+    <PageHeading title="Site not found">
+      It was deleted, or it belongs to another account.
+    </PageHeading>
+    <Link to="/sites" class={buttonVariants()}>
+      Your sites
+    </Link>
+  </>
+);
+
 export const Route = createFileRoute("/sites_/$slug")({
   loader: ({ params }) => loadSite(params.slug),
   head: ({ params }) => ({ meta: [{ title: `${params.slug} · redoost` }] }),
   component: SitePage,
   errorComponent: () => <LoadError message="This site couldn't be loaded." />,
+  notFoundComponent: MissingSite,
 });

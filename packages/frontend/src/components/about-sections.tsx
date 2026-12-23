@@ -14,6 +14,9 @@ import type { Contributor } from "@/lib/config";
 
 const link = "underline underline-offset-4 hover:text-foreground";
 
+const placeholder =
+  "bg-card shadow-raised text-muted-foreground flex min-h-28 items-center rounded-xl px-4";
+
 const ContributorList = () => {
   const [contributors, setContributors] = createSignal<Contributor[] | null>(
     null
@@ -29,9 +32,11 @@ const ContributorList = () => {
 
   return (
     <Switch>
-      <Match when={failed()}>{null}</Match>
+      <Match when={failed()}>
+        <p class={placeholder}>Contributors couldn't be loaded.</p>
+      </Match>
       <Match when={!contributors()}>
-        <p class="text-muted-foreground">Loading contributors…</p>
+        <p class={placeholder}>Loading contributors…</p>
       </Match>
       <Match when={contributors()}>
         {(list) => (

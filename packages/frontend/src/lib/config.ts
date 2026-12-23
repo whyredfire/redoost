@@ -61,12 +61,12 @@ const loadConfig = async () => {
   return fallbackConfig;
 };
 
-const [config, setConfig] = createSignal(fallbackConfig);
+const [config, setConfig] = createSignal<Config | null>(null);
 
 void loadConfig().then(setConfig);
 
-/** Where sites are published, once /config.json has loaded. */
-export const sitesOrigin = () => config().sitesOrigin;
+/** Where sites are published; undefined until /config.json has loaded. */
+export const sitesOrigin = () => config()?.sitesOrigin;
 
 /** The sites origin as a URL, for showing its parts. */
 export const sitesOriginUrl = () => {

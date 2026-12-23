@@ -1,6 +1,6 @@
 import { errorMessage } from "@redoost/shared";
 import { Link, useRouter } from "@tanstack/solid-router";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { EmptyState } from "@/components/empty-state";
 import { LogIn } from "@/components/icons";
@@ -15,81 +15,82 @@ interface SignInPromptProps {
   class?: string;
 }
 
-const SignInAction = (props: { onDev: () => void }) => (
-  <Show
-    when={authConfig()}
-    fallback={
-      <Button disabled class="invisible">
-        Sign in
-      </Button>
-    }
-  >
-    {(config) => {
-      const oidc = () => config().oidc;
+const messageTime = 6000;
 
-      return (
-        <Show
-          when={oidc()}
-          fallback={
-            <Show
-              when={config().dev}
-              fallback={
-                <p role="alert" class="text-muted-foreground text-sm">
-                  Signing in isn't available right now. Try again in a moment.
-                </p>
-              }
-            >
-              <Button onClick={() => props.onDev()}>Sign in as dev user</Button>
-            </Show>
-          }
-        >
-          {(provider) => (
-            <Button onClick={() => signIn()}>
-              <ProviderLogo provider={provider().provider} />
-              Sign in with {providerNames[provider().provider]}
-            </Button>
-          )}
-        </Show>
-      );
-    }}
-  </Show>
-);
-
-export const SignInButton = () => {
+const useSignIn = () => {
   const router = useRouter();
   const [error, setError] = createSignal("");
 
-  const signInLocally = async () => {
+  const start = async () => {
     setError("");
 
     try {
-      await signInAsDev();
-      await router.invalidate();
+      if (authConfig()?.dev && !authConfig()?.oidc) {
+        await signInAsDev();
+        await router.invalidate();
+      } else {
+        await signIn();
+      }
     } catch (error_) {
       setError(errorMessage(error_));
     }
   };
 
+  return { error, setError, start };
+};
+
+const provider = () => authConfig()?.oidc?.provider ?? "google";
+
+const SignInLabel = (props: { short?: boolean }) => (
+  <Show
+    when={!authConfig()?.dev || authConfig()?.oidc}
+    fallback="Sign in as dev user"
+  >
+    <ProviderLogo provider={provider()} />
+    <span>
+      Sign in
+      <span class={cn(props.short && "max-sm:sr-only")}>
+        {" "}
+        with {providerNames[provider()]}
+      </span>
+    </span>
+  </Show>
+);
+
+const SignInTerms = (props: { class?: string }) => (
+  <p
+    class={cn(
+      "text-muted-foreground max-w-xs text-xs text-balance",
+      props.class
+    )}
+  >
+    By signing in, you agree to the{" "}
+    <Link
+      to="/terms"
+      class="hover:text-foreground underline underline-offset-4"
+    >
+      Terms of Service
+    </Link>{" "}
+    and{" "}
+    <Link
+      to="/privacy"
+      class="hover:text-foreground underline underline-offset-4"
+    >
+      Privacy Policy
+    </Link>
+    .
+  </p>
+);
+
+const SignInButton = () => {
+  const { error, start } = useSignIn();
+
   return (
     <div class="flex flex-col items-center">
-      <SignInAction onDev={signInLocally} />
-      <p class="text-muted-foreground mt-4 max-w-xs text-xs text-balance">
-        By signing in, you agree to the{" "}
-        <Link
-          to="/terms"
-          class="hover:text-foreground underline underline-offset-4"
-        >
-          Terms of Service
-        </Link>{" "}
-        and{" "}
-        <Link
-          to="/privacy"
-          class="hover:text-foreground underline underline-offset-4"
-        >
-          Privacy Policy
-        </Link>
-        .
-      </p>
+      <Button class={cn(!authConfig() && "invisible")} onClick={start}>
+        <SignInLabel />
+      </Button>
+      <SignInTerms class="mt-4" />
       <Show when={error()}>
         <p role="alert" class="text-destructive mt-3 text-sm">
           {error()}
@@ -111,24 +112,31 @@ export const SignInPrompt = (props: SignInPromptProps) => (
 );
 
 export const HeaderSignIn = () => {
-  const router = useRouter();
+  const { error, setError, start } = useSignIn();
 
-  const start = async () => {
-    if (authConfig()?.oidc) {
-      await signIn();
-
+  createEffect(error, (message) => {
+    if (!message) {
       return;
     }
 
-    await signInAsDev();
-    await router.invalidate();
-  };
+    const timer = setTimeout(() => setError(""), messageTime);
+
+    return () => clearTimeout(timer);
+  });
 
   return (
-    <Show when={authConfig()?.oidc || authConfig()?.dev}>
-      <Button size="sm" variant="outline" class="ml-1" onClick={start}>
-        Sign in
+    <div class={cn("relative ml-1", !authConfig() && "invisible")}>
+      <Button size="sm" variant="outline" onClick={start}>
+        <SignInLabel short />
       </Button>
-    </Show>
+      <Show when={error()}>
+        <p
+          role="alert"
+          class="bg-popover shadow-float animate-rise absolute top-full right-0 mt-3 w-64 rounded-xl px-4 py-3 text-sm motion-reduce:animate-none"
+        >
+          {error()}
+        </p>
+      </Show>
+    </div>
   );
 };

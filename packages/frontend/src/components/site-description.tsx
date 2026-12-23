@@ -71,7 +71,7 @@ export const SiteDescription = (props: SiteDescriptionProps) => {
               size={props.compact ? "sm" : "default"}
               disabled={saving()}
             >
-              Save
+              {saving() ? "Saving…" : "Save"}
             </Button>
             <Button
               type="button"

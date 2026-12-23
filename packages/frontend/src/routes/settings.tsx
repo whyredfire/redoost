@@ -1,5 +1,10 @@
-import { Link, Outlet, createFileRoute } from "@tanstack/solid-router";
-import { For, Show } from "solid-js";
+import {
+  Link,
+  Outlet,
+  createFileRoute,
+  useLocation,
+} from "@tanstack/solid-router";
+import { createEffect, For, Show } from "solid-js";
 
 import {
   HardDrive,
@@ -22,6 +27,21 @@ const sections = [
 
 const SettingsLayout = () => {
   const token = useToken();
+  const pathname = useLocation({ select: (location) => location.pathname });
+
+  const showOpenTab = (nav: HTMLElement) => {
+    createEffect(pathname, (path) => {
+      const tab = [...nav.children].find(
+        (link) => link.getAttribute("href") === path
+      );
+
+      if (tab instanceof HTMLElement) {
+        nav.scrollTo({
+          left: tab.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2,
+        });
+      }
+    });
+  };
 
   return (
     <Show
@@ -38,12 +58,16 @@ const SettingsLayout = () => {
     >
       <PageHeading title="Settings" />
       <div class="grid gap-8 md:grid-cols-[12rem_minmax(0,1fr)]">
-        <nav class="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col">
+        <nav
+          ref={showOpenTab}
+          aria-label="Settings"
+          class="relative -mx-1 flex [scrollbar-width:none] gap-1 overflow-x-auto md:mx-0 md:flex-col"
+        >
           <For each={sections}>
             {(section) => (
               <Link
                 to={section.to}
-                class="text-muted-foreground hover:bg-muted/60 hover:text-foreground data-[status=active]:bg-muted data-[status=active]:text-foreground flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors"
+                class="text-muted-foreground hover:bg-muted/60 hover:text-foreground data-[status=active]:bg-muted data-[status=active]:text-foreground flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors pointer-coarse:py-3"
               >
                 <section.icon class="size-4" />
                 {section.label}

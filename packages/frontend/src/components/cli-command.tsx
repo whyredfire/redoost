@@ -7,7 +7,10 @@ import {
 import { cn } from "@/lib/cn";
 
 export const CliCommand = (props: { command: string }) => (
-  <div class="bg-muted/40 flex items-center gap-3 rounded-xl border py-1.5 pr-1.5 pl-4 font-mono text-sm">
+  <div
+    translate="no"
+    class="bg-muted/40 flex items-center gap-3 rounded-xl border py-1.5 pr-1.5 pl-4 font-mono text-sm"
+  >
     <span class="min-w-0 flex-1 truncate">
       <span class="text-brand select-none">$ </span>
       {props.command}

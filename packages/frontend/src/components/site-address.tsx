@@ -17,7 +17,10 @@ export const SiteAddress = (props: SiteAddressProps) => {
   const live = () => props.live ?? true;
 
   return (
-    <div class="bg-card shadow-raised flex items-center gap-3 rounded-xl py-1 pr-1 pl-4 text-left">
+    <div
+      translate="no"
+      class="bg-card shadow-raised flex min-h-11 items-center gap-3 rounded-xl py-1 pr-1 pl-4 text-left"
+    >
       <LiveDot pulse={live()} off={!live()} />
       <span class="min-w-0 flex-1 truncate py-1.5 font-mono text-sm">
         {url() ?? props.slug}

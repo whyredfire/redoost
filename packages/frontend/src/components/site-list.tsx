@@ -6,7 +6,7 @@ import { For, Show } from "solid-js";
 import { ChevronRight } from "@/components/icons";
 import { LiveDot } from "@/components/live-dot";
 import { Card } from "@/components/ui/card";
-import { formatDate, siteUrl } from "@/lib/format";
+import { formatDate, formatExpiry, siteUrl } from "@/lib/format";
 
 interface SiteListProps {
   sites: Deployment[];
@@ -50,7 +50,7 @@ const SiteSummary = (props: { site: Deployment }) => {
         {props.site.expires_at &&
           (expired(props.site)
             ? " · expired"
-            : ` · expires ${formatDate(props.site.expires_at)}`)}
+            : ` · ${formatExpiry(props.site.expires_at)}`)}
       </p>
     </div>
   );
@@ -68,7 +68,7 @@ export const SiteList = (props: SiteListProps) => (
                 <Link
                   to="/sites/$slug"
                   params={{ slug: site().slug }}
-                  class="hover:bg-muted/40 focus-visible:bg-muted/40 flex items-center gap-4 px-5 py-4 transition-colors focus-visible:outline-none"
+                  class="hover:bg-muted/40 flex items-center gap-4 px-5 py-4 -outline-offset-2 transition-colors"
                 >
                   <SiteSummary site={site()} />
                   <ChevronRight class="text-muted-foreground size-4 shrink-0" />

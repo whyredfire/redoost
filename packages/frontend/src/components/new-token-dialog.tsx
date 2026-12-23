@@ -58,12 +58,23 @@ export const NewTokenDialog = (props: NewTokenDialogProps) => {
 
   const create = async (event: SubmitEvent) => {
     event.preventDefault();
+
+    if (!name().trim() || chosen().length === 0) {
+      setError(
+        name().trim()
+          ? "Choose at least one thing it can do."
+          : "Give the token a name."
+      );
+
+      return;
+    }
+
     setCreating(true);
     setError("");
 
     try {
       const made = await signedInApi().createToken({
-        name: name(),
+        name: name().trim(),
         scopes: chosen(),
         expires_at: expiresAt(),
       });
@@ -105,7 +116,7 @@ export const NewTokenDialog = (props: NewTokenDialogProps) => {
                   onInput={(event: { currentTarget: HTMLInputElement }) =>
                     setName(event.currentTarget.value)
                   }
-                  placeholder="What it's for, like GitHub Actions"
+                  placeholder="GitHub Actions…"
                   maxlength={100}
                   required
                   autofocus
@@ -152,12 +163,7 @@ export const NewTokenDialog = (props: NewTokenDialogProps) => {
                 </p>
               </Show>
               <DialogFooter>
-                <Button
-                  type="submit"
-                  disabled={
-                    creating() || !name().trim() || chosen().length === 0
-                  }
-                >
+                <Button type="submit" disabled={creating()}>
                   {creating() ? "Creating…" : "Create token"}
                 </Button>
               </DialogFooter>

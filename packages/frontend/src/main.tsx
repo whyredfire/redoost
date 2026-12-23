@@ -1,13 +1,18 @@
 import { render } from "@solidjs/web";
 import { RouterProvider, createRouter } from "@tanstack/solid-router";
 
+import { startSmoothScroll } from "@/lib/smooth-scroll";
 import { UploadProvider } from "@/lib/upload";
 
 import { routeTree } from "./routeTree.gen";
 
 import "../styles/globals.css";
 
-const router = createRouter({ routeTree, defaultPreload: "intent" });
+const router = createRouter({
+  routeTree,
+  defaultPreload: "intent",
+  scrollRestoration: true,
+});
 
 declare module "@tanstack/solid-router" {
   interface Register {
@@ -27,3 +32,5 @@ if (root) {
     root
   );
 }
+
+void startSmoothScroll(router);

@@ -1,5 +1,6 @@
 import { errorMessage } from "@redoost/shared";
 import type { Limits, SiteCheck, SiteFile } from "@redoost/shared";
+import { Dynamic } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
@@ -15,7 +16,6 @@ interface Props {
   heading?: boolean;
   hint?: JSX.Element;
   actions?: JSX.Element;
-  footer?: JSX.Element;
   class?: string;
   dragging: boolean;
   limits: Limits | null;
@@ -141,13 +141,17 @@ export const FolderDrop = (props: Props) => {
                           </Button>
                         </div>
                       )}
-                      {props.footer}
                     </div>
                   </>
                 )}
                 {shown === "error" && (
                   <>
-                    <p class="text-lg font-medium">Couldn't use these files</p>
+                    <Dynamic
+                      component={props.heading ? "h1" : "p"}
+                      class="text-lg font-medium"
+                    >
+                      Couldn't use these files
+                    </Dynamic>
                     <p
                       role="alert"
                       class="text-muted-foreground mt-1 mb-6 text-sm"
@@ -193,7 +197,7 @@ export const FolderDrop = (props: Props) => {
         type="file"
         multiple
         webkitdirectory
-        class="sr-only"
+        class="hidden"
         aria-label="Choose a site folder"
         onChange={pick}
       />
@@ -201,7 +205,7 @@ export const FolderDrop = (props: Props) => {
         ref={filesInput}
         type="file"
         multiple
-        class="sr-only"
+        class="hidden"
         aria-label="Choose site files"
         onChange={pick}
       />

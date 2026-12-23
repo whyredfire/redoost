@@ -26,7 +26,7 @@ export const EmptyState = (props: EmptyStateProps) => (
     )}
   >
     <EmptyStateIcon icon={props.icon} />
-    <p class="text-lg font-medium">{props.title}</p>
+    <h2 class="text-lg font-medium">{props.title}</h2>
     <p class="text-muted-foreground mt-1 mb-6 text-sm">{props.description}</p>
     {props.children}
   </div>

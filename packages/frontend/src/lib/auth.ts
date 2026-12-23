@@ -81,10 +81,18 @@ const randomString = () =>
   base64url(crypto.getRandomValues(new Uint8Array(32)));
 
 export const signIn = async () => {
-  const oidc = authConfig()?.oidc;
+  let oidc = authConfig()?.oidc;
 
   if (!oidc) {
-    return;
+    const latest = await loadAuthConfig();
+    setConfig(latest);
+    ({ oidc } = latest);
+  }
+
+  if (!oidc) {
+    throw new Error(
+      "Signing in isn't available right now. Try again in a moment."
+    );
   }
 
   const state = randomString();

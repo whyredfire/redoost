@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onSettled } from "solid-js";
+import { createMemo, createSignal, onSettled, Show } from "solid-js";
 
 import { cn } from "@/lib/cn";
 
@@ -8,6 +8,7 @@ const height = 800;
 interface SitePreviewProps {
   url: string;
   fill?: boolean;
+  bare?: boolean;
 }
 
 export const SitePreview = (props: SitePreviewProps) => {
@@ -52,14 +53,16 @@ export const SitePreview = (props: SitePreviewProps) => {
         props.fill && "flex flex-1 flex-col"
       )}
     >
-      <div class="flex items-center gap-1.5 border-b px-3 py-2">
-        {[0, 1, 2].map(() => (
-          <span class="bg-muted-foreground/25 size-2 rounded-full" />
-        ))}
-        <span class="text-muted-foreground ml-2 truncate font-mono text-xs">
-          {new URL(props.url).host}
-        </span>
-      </div>
+      <Show when={!props.bare}>
+        <div class="flex items-center gap-1.5 border-b px-3 py-2">
+          {[0, 1, 2].map(() => (
+            <span class="bg-muted-foreground/25 size-2 rounded-full" />
+          ))}
+          <span class="text-muted-foreground ml-2 truncate font-mono text-xs">
+            {new URL(props.url).host}
+          </span>
+        </div>
+      </Show>
       <div
         ref={frame}
         class={cn(
@@ -110,3 +113,13 @@ export const SitePreview = (props: SitePreviewProps) => {
     </a>
   );
 };
+
+export const SitePreviewSpace = () => (
+  <div
+    aria-hidden="true"
+    class="bg-card shadow-raised overflow-hidden rounded-xl"
+  >
+    <div class="h-[33px] border-b" />
+    <div class="bg-muted/40 aspect-[16/9]" />
+  </div>
+);

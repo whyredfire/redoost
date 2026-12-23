@@ -6,6 +6,7 @@ import { Show, createMemo, createSignal } from "solid-js";
 import { Choice } from "@/components/choice";
 import { CliCommand, InstallCli } from "@/components/cli-command";
 import { EmptyState } from "@/components/empty-state";
+import { GetStarted } from "@/components/get-started";
 import { Globe, Search } from "@/components/icons";
 import { LoadError } from "@/components/load-error";
 import { PageHeading } from "@/components/page-heading";
@@ -200,6 +201,10 @@ const SitesPage = () => {
                 <Link to="/" class={buttonVariants()}>
                   Publish a site
                 </Link>
+                <p class="text-muted-foreground mt-10 mb-3 text-sm">
+                  Or hand it to your coding agent
+                </p>
+                <GetStarted />
               </EmptyState>
             }
           >
@@ -212,7 +217,7 @@ const SitesPage = () => {
                       type="search"
                       value={query()}
                       onInput={(event) => setQuery(event.currentTarget.value)}
-                      placeholder="Search sites"
+                      placeholder="Search sites…"
                       aria-label="Search sites"
                       class="pl-10 font-mono [&::-webkit-search-cancel-button]:hidden"
                     />

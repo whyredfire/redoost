@@ -4,11 +4,7 @@ import { omit } from "solid-js";
 
 import { cn } from "@/lib/cn";
 
-const Tooltip = (props: TooltipPrimitive.TooltipProps) => (
-  <TooltipPrimitive.Tooltip delay={0} {...props} />
-);
-
-const { TooltipTrigger } = TooltipPrimitive;
+const { Tooltip, TooltipTrigger } = TooltipPrimitive;
 
 const TooltipContent = (
   props: ComponentProps<typeof TooltipPrimitive.TooltipContent> & {

@@ -286,10 +286,11 @@ export const PublishCard = () => {
                 pct={upload.percentage}
                 busy={upload.stage === "uploading"}
               />
-              <p class="mt-4 text-2xl font-semibold tracking-tighter">
+              <h1 class="mt-4 text-2xl font-semibold tracking-tighter">
+                <span class="sr-only">Publish </span>
                 {upload.files.length}{" "}
                 {upload.files.length === 1 ? "file" : "files"}
-              </p>
+              </h1>
               <div class="text-muted-foreground flex items-center gap-1.5">
                 <Sizes
                   original={uploadSize()}

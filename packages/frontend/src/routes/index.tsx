@@ -1,16 +1,10 @@
 import { Link, Navigate, createFileRoute } from "@tanstack/solid-router";
 import { Show } from "solid-js";
 
-import { AddressPreview } from "@/components/address-preview";
 import { FolderDrop } from "@/components/folder-drop";
-import { HeroSnippets } from "@/components/hero-snippets";
-import {
-  Benefits,
-  Faq,
-  Features,
-  HowItWorks,
-} from "@/components/landing-sections";
-import { SignInButton } from "@/components/sign-in-prompt";
+import { GetStarted } from "@/components/get-started";
+import { Benefits, Faq } from "@/components/landing-sections";
+import { SectionStack, uncover } from "@/components/section-stack";
 import { SiteList } from "@/components/site-list";
 import { TerminalSection } from "@/components/terminal-section";
 import { api } from "@/lib/api";
@@ -31,6 +25,7 @@ const LandingPage = () => {
 
   const token = useToken();
   const signedOut = () => !token();
+  let top!: HTMLDivElement;
 
   const dragging = usePageDrop(
     () => true,
@@ -74,59 +69,77 @@ const LandingPage = () => {
             instead.
           </p>
         </Show>
-        <div
-          class={cn(
-            "flex flex-col",
-            signedOut() ? "min-h-[calc(100svh-3.5rem)] pb-14" : "min-h-[60svh]"
-          )}
-        >
-          <div class="relative isolate flex flex-1 flex-col">
-            <div
-              aria-hidden="true"
-              class="absolute inset-0 -z-10 bg-[radial-gradient(45%_40%_at_50%_45%,color-mix(in_oklch,var(--brand)_9%,transparent),transparent)]"
-            />
+        <div>
+          <div class="scroll-mt-14" />
+          <div
+            ref={top}
+            class={cn(
+              "flex flex-col",
+              signedOut()
+                ? "stage:sticky min-h-[calc(100svh-3.5rem)] pb-14"
+                : "min-h-[60svh]"
+            )}
+            onFocusIn={signedOut() ? uncover : undefined}
+          >
+            <div class="relative isolate flex flex-1 flex-col">
+              <div
+                aria-hidden="true"
+                class="absolute inset-0 -z-10 bg-[radial-gradient(45%_40%_at_50%_45%,color-mix(in_oklch,var(--brand)_9%,transparent),transparent)]"
+              />
+              <FolderDrop
+                class="flex-1 rounded-none bg-transparent shadow-none"
+                heading
+                prompt={
+                  signedOut() ? (
+                    <>
+                      Your agent built it.
+                      <br />
+                      <span class="text-muted-foreground">
+                        Now send the link.
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span class="pointer-coarse:hidden">Drop a folder.</span>
+                      <span class="hidden pointer-coarse:inline">
+                        Pick a folder.
+                      </span>
+                      <br />
+                      <span class="text-muted-foreground">
+                        Get a link that stays.
+                      </span>
+                    </>
+                  )
+                }
+                hint={
+                  signedOut()
+                    ? "Your coding agent publishes the site, page, or deck it made and hands you a link. Every update lands at the same address, and you can roll back in a click."
+                    : "Publish a built site, a zip, or one HTML file. Update it at the same link, and roll back in a click."
+                }
+                actions={
+                  signedOut() ? (
+                    <GetStarted class="max-sm:-mx-4 max-sm:w-[calc(100%+2rem)]" />
+                  ) : undefined
+                }
+                dragging={dragging()}
+                limits={upload.limits}
+                error={upload.message}
+                checks={upload.checks}
+                onFiles={upload.selectFiles}
+                onError={upload.showError}
+                onDismiss={upload.clearFiles}
+              />
+            </div>
             <Show when={signedOut()}>
-              <HeroSnippets />
+              <Benefits />
             </Show>
-            <FolderDrop
-              class="flex-1 rounded-none bg-transparent shadow-none"
-              heading
-              prompt={
-                <>
-                  <span class="pointer-coarse:hidden">Drop a folder.</span>
-                  <span class="hidden pointer-coarse:inline">
-                    Pick a folder.
-                  </span>
-                  <br />
-                  <span class="text-muted-foreground">Get an address.</span>
-                </>
-              }
-              hint="Publish a built site, a zip, or a single HTML file. No build step, no config, and it stays online until you take it down."
-              actions={signedOut() ? <SignInButton /> : undefined}
-              footer={
-                signedOut() ? (
-                  <AddressPreview class="mt-8 w-full max-w-lg" />
-                ) : undefined
-              }
-              dragging={dragging()}
-              limits={upload.limits}
-              error={upload.message}
-              checks={upload.checks}
-              onFiles={upload.selectFiles}
-              onError={upload.showError}
-              onDismiss={upload.clearFiles}
-            />
           </div>
           <Show when={signedOut()}>
-            <Benefits />
+            <SectionStack top={top} />
           </Show>
         </div>
-        <Show when={signedOut()}>
-          <HowItWorks />
-          <Features />
-        </Show>
         <Show when={!signedOut() && recent().length > 0}>
-          <section class={cn(inset, "space-y-4 border-t py-14")}>
+          <section class="space-y-4 border-t py-14">
             <div class="flex items-baseline justify-between gap-4">
               <h2 class="text-2xl font-semibold tracking-tight">
                 Recent sites
@@ -141,7 +154,17 @@ const LandingPage = () => {
             <SiteList sites={recent()} />
           </section>
         </Show>
-        <TerminalSection />
+        <Show when={!signedOut() && recent().length === 0}>
+          <section class="flex flex-col items-center border-t py-14">
+            <h2 class="mb-6 text-2xl font-semibold tracking-tight">
+              Or hand it to your coding agent.
+            </h2>
+            <GetStarted />
+          </section>
+        </Show>
+        <Show when={!signedOut()}>
+          <TerminalSection />
+        </Show>
         <Show when={signedOut()}>
           <Faq limits={upload.limits} />
         </Show>

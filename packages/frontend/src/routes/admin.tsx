@@ -408,7 +408,7 @@ const AdminPage = () => {
                         type="search"
                         class="pl-9"
                         aria-label="Search users"
-                        placeholder="Email, name, or site address"
+                        placeholder="Email, name, or site address…"
                         value={search().q ?? ""}
                       />
                     </form>

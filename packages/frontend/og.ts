@@ -55,8 +55,8 @@ const card = () =>
           letterSpacing: "-0.05em",
         },
         children: [
-          text("Drop a folder."),
-          text("Get an address.", { color: "#a1a1a1" }),
+          text("Your agent built it."),
+          text("Now send the link.", { color: "#a1a1a1" }),
         ],
       }),
       container({
@@ -88,7 +88,7 @@ const card = () =>
             children: [
               text("https://"),
               text("brave-otter-1a2b", { color: "#fafafa", fontWeight: 500 }),
-              text(".whyredfire.dpdns.org"),
+              text(".redoost.site"),
             ],
           }),
         ],

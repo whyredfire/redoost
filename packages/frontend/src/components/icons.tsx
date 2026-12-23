@@ -11,6 +11,9 @@ import {
   Circle as CircleNode,
   CircleCheck as CircleCheckNode,
   Copy as CopyNode,
+  FolderUp as FolderUpNode,
+  GitPullRequest as GitPullRequestNode,
+  Minus as MinusNode,
   ExternalLink as ExternalLinkNode,
   Globe as GlobeNode,
   HardDrive as HardDriveNode,
@@ -22,7 +25,9 @@ import {
   Monitor as MonitorNode,
   Moon as MoonNode,
   Palette as PaletteNode,
+  Pause as PauseNode,
   Pencil as PencilNode,
+  Play as PlayNode,
   Plus as PlusNode,
   Power as PowerNode,
   RefreshCw as RefreshCwNode,
@@ -88,6 +93,9 @@ export const ChevronUp = icon("chevron-up", ChevronUpNode);
 export const Circle = icon("circle", CircleNode);
 export const CircleCheck = icon("circle-check", CircleCheckNode);
 export const Copy = icon("copy", CopyNode);
+export const FolderUp = icon("folder-up", FolderUpNode);
+export const GitPullRequest = icon("git-pull-request", GitPullRequestNode);
+export const Minus = icon("minus", MinusNode);
 export const ExternalLink = icon("external-link", ExternalLinkNode);
 export const Globe = icon("globe", GlobeNode);
 export const HardDrive = icon("hard-drive", HardDriveNode);
@@ -99,7 +107,9 @@ export const LogOut = icon("log-out", LogOutNode);
 export const Monitor = icon("monitor", MonitorNode);
 export const Moon = icon("moon", MoonNode);
 export const Palette = icon("palette", PaletteNode);
+export const Pause = icon("pause", PauseNode);
 export const Pencil = icon("pencil", PencilNode);
+export const Play = icon("play", PlayNode);
 export const Plus = icon("plus", PlusNode);
 export const Power = icon("power", PowerNode);
 export const RefreshCw = icon("refresh-cw", RefreshCwNode);
