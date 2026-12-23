@@ -8,11 +8,10 @@ import { LogIn } from "@/components/icons";
 import { ProviderLogo } from "@/components/provider-logo";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   authConfig,
   providerNames,
@@ -65,7 +64,7 @@ const SignInLabel = (props: { provider: Provider; short?: boolean }) => (
   </Show>
 );
 
-const SignInTerms = (props: { class?: string }) => (
+const SignInTerms = (props: { class?: string; onNavigate?: () => void }) => (
   <p
     class={cn(
       "text-muted-foreground max-w-xs text-xs text-balance",
@@ -75,6 +74,7 @@ const SignInTerms = (props: { class?: string }) => (
     By signing in, you agree to the{" "}
     <Link
       to="/terms"
+      onClick={() => props.onNavigate?.()}
       class="hover:text-foreground underline underline-offset-4"
     >
       Terms of Service
@@ -82,6 +82,7 @@ const SignInTerms = (props: { class?: string }) => (
     and{" "}
     <Link
       to="/privacy"
+      onClick={() => props.onNavigate?.()}
       class="hover:text-foreground underline underline-offset-4"
     >
       Privacy Policy
@@ -130,6 +131,7 @@ export const SignInPrompt = (props: SignInPromptProps) => (
 
 export const HeaderSignIn = () => {
   const { error, setError, start } = useSignIn();
+  const [open, setOpen] = createSignal(false);
 
   createEffect(error, (message) => {
     if (!message) {
@@ -159,25 +161,41 @@ export const HeaderSignIn = () => {
           </For>
         }
       >
-        <DropdownMenu>
-          <DropdownMenuTrigger
+        <Popover open={open()} onOpenChange={setOpen}>
+          <PopoverTrigger
             render={(trigger) => (
               <Button {...trigger} size="sm" variant="outline" />
             )}
           >
             Sign in
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="bottom" align="end">
+          </PopoverTrigger>
+          <PopoverContent
+            side="bottom"
+            align="end"
+            aria-label="Sign in"
+            class="w-60 p-1"
+          >
             <For each={signInProviders()}>
               {(provider) => (
-                <DropdownMenuItem onSelect={() => start(provider)}>
+                <Button
+                  variant="ghost"
+                  class="w-full justify-start"
+                  onClick={() => {
+                    setOpen(false);
+                    void start(provider);
+                  }}
+                >
                   <ProviderLogo provider={provider} />
                   Continue with {providerNames[provider]}
-                </DropdownMenuItem>
+                </Button>
               )}
             </For>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <SignInTerms
+              class="mt-1 border-t px-3 py-2.5"
+              onNavigate={() => setOpen(false)}
+            />
+          </PopoverContent>
+        </Popover>
       </Show>
       <Show when={error()}>
         <p
