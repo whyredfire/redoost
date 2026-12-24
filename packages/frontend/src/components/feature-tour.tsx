@@ -7,6 +7,7 @@ import {
   FolderUp,
   GitPullRequest,
   History,
+  KeyRound,
   Minus,
   Pause,
   Play,
@@ -174,6 +175,39 @@ const RollbackDemo = () => (
   </DemoCard>
 );
 
+const ProtectDemo = () => (
+  <DemoCard
+    icon={KeyRound}
+    title="Board deck"
+    detail="Needs a password"
+    pill={
+      <Swap at={2600} from={<Pill>Locked</Pill>} to={<Pill live>Open</Pill>} />
+    }
+  >
+    <div class="bg-muted space-y-1.5 rounded-lg px-3 py-2.5 font-mono text-xs">
+      <p>
+        <span class="text-brand">$</span> open {slug}
+      </p>
+      <p>
+        Password:{" "}
+        <For each={[..."••••••••••"]}>
+          {(dot, index) => (
+            <span
+              class="animate-rise inline-block motion-reduce:animate-none"
+              style={after(900 + index() * 130)}
+            >
+              {dot}
+            </span>
+          )}
+        </For>
+      </p>
+    </div>
+    <Rise at={2800} class="text-muted-foreground text-xs">
+      You're in. It won't ask again for 30 days.
+    </Rise>
+  </DemoCard>
+);
+
 const ExpiryDemo = () => (
   <DemoCard
     icon={CalendarClock}
@@ -261,6 +295,12 @@ const steps = [
     demo: RollbackDemo,
   },
   {
+    title: "Protect",
+    text: "Put a password on it, and only people who know it get in. Agents can use it too.",
+    glow: glow(200, 260),
+    demo: ProtectDemo,
+  },
+  {
     title: "Expire",
     text: "Pick a date and the site goes offline by itself, or keep it up for good.",
     glow: glow(90, 45),
@@ -329,7 +369,7 @@ export const FeatureTour = () => {
             Publishing is one step, and the rest is there when you need it.
           </p>
         </div>
-        <ul class="flex [scrollbar-width:none] justify-between gap-2 overflow-x-auto md:block">
+        <ul class="flex [scrollbar-width:none] justify-between gap-1.5 overflow-x-auto md:block">
           <For each={steps}>
             {(step, index) => {
               const open = () => active() === index();

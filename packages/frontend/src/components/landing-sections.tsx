@@ -112,7 +112,7 @@ const questions = (limits: Limits) => [
   {
     question: "Who can see what I publish?",
     answer:
-      "Anyone with the link. Addresses are hard to stumble on but not secret, so don't publish anything private. You can take a site offline or delete it at any time.",
+      "Anyone with the link, unless you set a password. Then visitors have to enter it first. You can take a site offline or delete it at any time.",
   },
   {
     question: "Can my coding agent publish for me?",
