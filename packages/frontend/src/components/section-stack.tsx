@@ -83,13 +83,13 @@ export const uncover = (event: FocusEvent & { currentTarget: HTMLElement }) => {
 
 const sections = [
   { Section: AgentDemo, gap: "", class: cn(pinned, "stage:pb-10") },
-  { Section: TerminalSection, gap: overlap, class: cn(pinned, "stage:pb-10") },
   { Section: UseCases, gap: overlap, class: "" },
   {
     Section: FeatureTour,
     gap: "mt-4 stage:-mt-[100svh]",
     class: cn(pinned, "stage:pb-10"),
   },
+  { Section: TerminalSection, gap: overlap, class: cn(pinned, "stage:pb-10") },
   { Section: Architecture, gap: overlap, class: pinned },
 ];
 
