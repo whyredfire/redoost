@@ -76,27 +76,27 @@ const uses: Example[] = [
   {
     title: "Decks and reports in HTML",
     text: "A pitch, a slide deck, a trip plan, or a report your AI wrote as one HTML file. Send it like a PDF, and it looks better.",
-    href: "https://sweet-pike-2f3a.redoost.site",
+    href: "https://paramount-nuthatch-0a20.redoost.site",
   },
   {
     title: "Little tools that run in the browser",
-    text: "A one-page app your AI built, like this dashboard that turns a car's drive log into charts. The file never leaves the browser.",
-    href: "https://practical-marten-ed6f.redoost.site",
+    text: "A one-page app your AI built, like this one that turns any word into a poster. Type yours and download it.",
+    href: "https://close-lapwing-9b05.redoost.site",
   },
   {
     title: "Review links that tidy up",
     text: "Send a mockup that goes offline on Friday, so nothing is left lying around once the review is done.",
-    href: "https://corking-angler-de9b.redoost.site",
+    href: "https://welcome-tuna-7c0d.redoost.site",
   },
   {
     title: "CI reports you can open",
     text: "Playwright, coverage, or Storybook output as a link on the pull request, with a token that can only publish.",
-    href: "https://unbeatable-oryx-4f5a.redoost.site",
+    href: "https://sturdy-toucan-d2a2.redoost.site",
   },
   {
     title: "Small things for friends",
     text: "A birthday page, a wedding schedule, or a game jam build. Addresses are words, so you can say one out loud.",
-    href: "https://pet-kestrel-caf0.redoost.site",
+    href: "https://tremendous-nighthawk-6e04.redoost.site",
   },
 ];
 
