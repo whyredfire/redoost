@@ -3,6 +3,7 @@ mod common;
 use chrono::TimeDelta;
 use common::{remove_env, serial, set_env};
 use redoost_api::config::Settings;
+use redoost_api::logs::LogFormat;
 
 fn settings_with(vars: &[(&str, Option<&str>)]) -> anyhow::Result<Settings> {
     let before: Vec<_> = vars
@@ -72,6 +73,20 @@ async fn settings_load_prefixed_environment() {
 
     assert_eq!(settings.s3_bucket, "test-sites");
     assert_eq!(settings.log_level, tracing::Level::DEBUG);
+}
+
+#[tokio::test]
+async fn logs_are_json_unless_text_is_asked_for() {
+    let _serial = serial().await;
+    for (value, expected) in [
+        (None, Some(LogFormat::Json)),
+        (Some("json"), Some(LogFormat::Json)),
+        (Some("text"), Some(LogFormat::Text)),
+        (Some("xml"), None),
+    ] {
+        let settings = settings_with(&[("REDOOST_LOG_FORMAT", value)]);
+        assert_eq!(settings.ok().map(|settings| settings.log_format), expected);
+    }
 }
 
 #[tokio::test]

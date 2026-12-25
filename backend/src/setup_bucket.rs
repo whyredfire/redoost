@@ -29,6 +29,6 @@ pub async fn run(state: &AppState) -> Result<()> {
         .cors_configuration(cors)
         .send()
         .await?;
-    tracing::info!("Configured bucket {bucket}");
+    tracing::info!(bucket, "Configured bucket");
     Ok(())
 }

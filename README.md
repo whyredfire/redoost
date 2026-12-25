@@ -190,6 +190,7 @@ values.
 | `REDOOST_APP_ORIGIN` | | Dashboard origin, allowed to upload to the bucket |
 | `REDOOST_SITES_ORIGIN` | | Origin sites are served under, shown to agents on the password page |
 | `REDOOST_LOG_LEVEL` | `info` | `error`, `warn`, `info`, `debug`, or `trace` |
+| `REDOOST_LOG_FORMAT` | `json` | `json` for log collectors, or `text` to read them yourself |
 | `REDOOST_DATABASE_URL` | | Postgres database URL, `postgres://user:password@host/db` |
 | `REDOOST_S3_ENDPOINT` | | S3 endpoint used by the API |
 | `REDOOST_S3_PUBLIC_ENDPOINT` | | S3 endpoint used by browsers for uploads |

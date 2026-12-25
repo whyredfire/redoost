@@ -7,6 +7,8 @@ use serde::de::DeserializeOwned;
 use serde_json::error::Category;
 use serde_json::json;
 
+use crate::logs::Cause;
+
 /// Every response body is {"error": "message"}, which the dashboard and CLI show as it is.
 #[derive(Debug)]
 pub enum ApiError {
@@ -47,14 +49,12 @@ impl IntoResponse for ApiError {
                 body(message),
             )
                 .into_response(),
-            ApiError::Internal(error) => {
-                tracing::error!("{error:#}");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    body("Internal server error"),
-                )
-                    .into_response()
-            }
+            ApiError::Internal(error) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Cause::of(&error),
+                body("Internal server error"),
+            )
+                .into_response(),
         }
     }
 }

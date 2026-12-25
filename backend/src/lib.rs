@@ -5,6 +5,7 @@ pub mod config;
 pub mod deployments;
 pub mod error;
 pub mod github;
+pub mod logs;
 pub mod models;
 pub mod oidc;
 pub mod passwords;
@@ -29,6 +30,7 @@ use tokio::sync::OnceCell;
 
 use crate::config::Settings;
 use crate::error::ApiError;
+use crate::logs::Cause;
 use crate::oidc::OidcMetadata;
 use crate::storage::Storage;
 
@@ -74,7 +76,7 @@ pub fn app(state: AppState) -> Router {
         })
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn(limit_body_size))
-        .layer(middleware::from_fn(log_request))
+        .layer(middleware::from_fn(logs::log_request))
         .with_state(state)
 }
 
@@ -93,31 +95,25 @@ async fn limit_body_size(request: Request, next: Next) -> Response {
     next.run(Request::from_parts(parts, Body::from(body))).await
 }
 
-async fn log_request(request: Request, next: Next) -> Response {
-    let method = request.method().clone();
-    let uri = request.uri().clone();
-    let response = next.run(request).await;
-    // Health checks come every few seconds and would drown out the rest
-    if uri.path() != "/health" {
-        tracing::info!("{method} {uri} {}", response.status().as_u16());
-    }
-    response
-}
-
 /// The version looks like 0.6.1-3-g1a2b3c4.
-async fn health(State(state): State<AppState>) -> (StatusCode, Json<Value>) {
+async fn health(State(state): State<AppState>) -> impl IntoResponse {
     let database = async {
         sqlx::query("SELECT 1")
             .execute(&state.db)
             .await
             .map_err(anyhow::Error::from)
     };
-    let (status, health) = match tokio::try_join!(database, state.storage.check()) {
-        Ok(_) => (StatusCode::OK, "ok"),
-        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+    let (status, health, cause) = match tokio::try_join!(database, state.storage.check()) {
+        Ok(_) => (StatusCode::OK, "ok", None),
+        Err(error) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "unavailable",
+            Some(Cause::of(&error)),
+        ),
     };
     (
         status,
+        cause,
         Json(json!({"status": health, "version": state.settings.version})),
     )
 }

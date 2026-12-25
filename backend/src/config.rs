@@ -7,6 +7,7 @@ use tracing::Level;
 use url::Url;
 
 use crate::github;
+use crate::logs::LogFormat;
 use crate::oidc::OidcMetadata;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
@@ -22,6 +23,7 @@ pub enum Provider {
 pub struct Settings {
     /// The most detailed logs to write
     pub log_level: Level,
+    pub log_format: LogFormat,
     /// Frontend origin allowed to upload to S3
     pub app_origin: String,
     /// Origin sites are served under, each at its own subdomain; only shown to visitors
@@ -85,6 +87,11 @@ impl Settings {
     pub fn from_env() -> Result<Settings> {
         let settings = Settings {
             log_level: parse("LOG_LEVEL", Level::INFO, |value| Ok(value.parse()?))?,
+            log_format: match optional("LOG_FORMAT").as_deref() {
+                None | Some("json") => LogFormat::Json,
+                Some("text") => LogFormat::Text,
+                Some(other) => bail!("REDOOST_LOG_FORMAT must be json or text, not {other}"),
+            },
             app_origin: required("APP_ORIGIN")?,
             sites_origin: optional("SITES_ORIGIN")
                 .map(|value| http_url("SITES_ORIGIN", &value))

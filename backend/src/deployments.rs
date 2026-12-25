@@ -1113,7 +1113,7 @@ pub async fn move_root_sites(state: &AppState) -> anyhow::Result<()> {
     .await?;
     for deployment in rooted {
         move_root_site(state, &deployment).await?;
-        tracing::info!("Moved {} into a version folder", deployment.slug);
+        tracing::info!(site = deployment.slug, "Moved site into a version folder");
     }
     let unrecorded: Vec<String> =
         sqlx::query_scalar("SELECT folder FROM version WHERE files = '{}'::jsonb")
