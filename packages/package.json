@@ -14,12 +14,12 @@
     "prepare": "lefthook install"
   },
   "devDependencies": {
-    "@interfere/landmines": "^0.4.0",
+    "@interfere/landmines": "^0.5.0",
     "@types/node": "^26.6.12",
     "lefthook": "^2.3.3",
-    "oxfmt": "^0.83.0",
-    "oxlint": "1.98.0",
-    "typescript": "^7.0.2",
-    "ultracite": "8.3.2"
+    "oxfmt": "^0.84.0",
+    "oxlint": "1.99.0",
+    "typescript": "^7.1.2",
+    "ultracite": "8.4.1"
   }
 }
