@@ -3,8 +3,8 @@ import { Show } from "solid-js";
 
 import { FolderDrop } from "@/components/folder-drop";
 import { GetStarted } from "@/components/get-started";
-import { Benefits, Faq } from "@/components/landing-sections";
-import { SectionStack, uncover } from "@/components/section-stack";
+import { Benefits, Faq, StartSharing } from "@/components/landing-sections";
+import { SectionStack } from "@/components/section-stack";
 import { SiteList } from "@/components/site-list";
 import { TerminalSection } from "@/components/terminal-section";
 import { api } from "@/lib/api";
@@ -25,7 +25,6 @@ const LandingPage = () => {
 
   const token = useToken();
   const signedOut = () => !token();
-  let top!: HTMLDivElement;
 
   const dragging = usePageDrop(
     () => true,
@@ -70,16 +69,13 @@ const LandingPage = () => {
           </p>
         </Show>
         <div>
-          <div class="scroll-mt-14" />
           <div
-            ref={top}
             class={cn(
               "flex flex-col",
               signedOut()
-                ? "stage:sticky min-h-[calc(100svh-3.5rem)] pb-14"
+                ? "min-h-[calc(100svh-3.5rem)] pb-14"
                 : "min-h-[60svh]"
             )}
-            onFocusIn={signedOut() ? uncover : undefined}
           >
             <div class="relative isolate flex flex-1 flex-col">
               <div
@@ -113,12 +109,17 @@ const LandingPage = () => {
                 }
                 hint={
                   signedOut()
-                    ? "Your coding agent publishes the site, page, or deck it made and hands you a link. Every update lands at the same address, and you can roll back in a click."
+                    ? "Turn a folder, an HTML file, or an AI-generated site into a shareable link. Update it anytime, at the same address."
                     : "Publish a built site, a zip, or one HTML file. Update it at the same link, and roll back in a click."
                 }
                 actions={
                   signedOut() ? (
-                    <GetStarted class="max-sm:-mx-4 max-sm:w-[calc(100%+2rem)]" />
+                    <div
+                      id="get-started"
+                      class="w-full max-w-xl scroll-mt-24 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)]"
+                    >
+                      <GetStarted />
+                    </div>
                   ) : undefined
                 }
                 dragging={dragging()}
@@ -135,7 +136,7 @@ const LandingPage = () => {
             </Show>
           </div>
           <Show when={signedOut()}>
-            <SectionStack top={top} />
+            <SectionStack />
           </Show>
         </div>
         <Show when={!signedOut() && recent().length > 0}>
@@ -167,6 +168,7 @@ const LandingPage = () => {
         </Show>
         <Show when={signedOut()}>
           <Faq limits={upload.limits} />
+          <StartSharing />
         </Show>
       </div>
     </Show>

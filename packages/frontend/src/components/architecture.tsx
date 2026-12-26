@@ -11,7 +11,7 @@ const paths: { flow: Flow; label: string; text: string }[] = [
   {
     flow: "publish",
     label: "Publish a site",
-    text: "The API checks the limits and signs each upload. The files then go straight to storage, through a gap in the services layer.",
+    text: "The API checks your limits and signs each upload. Your browser sends the files directly to storage.",
   },
   {
     flow: "open",
@@ -137,11 +137,11 @@ export const Architecture = () => {
       <div class="space-y-6">
         <div class="space-y-3">
           <h2 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-            Your files never touch the API.
+            Direct to storage.
           </h2>
           <p class="text-muted-foreground max-w-md text-balance">
-            It decides who can publish and which version is live. The files go
-            around it.
+            Your files go straight to storage. The API controls who can publish
+            and which version goes live.
           </p>
         </div>
         <Tabs

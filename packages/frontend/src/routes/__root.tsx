@@ -88,7 +88,7 @@ const Layout = () => {
             <span class="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-lg text-xs">
               r<span class="text-brand">.</span>
             </span>
-            <span class="sr-only sm:not-sr-only">redoost</span>
+            <span class={token() ? "sr-only sm:not-sr-only" : ""}>redoost</span>
           </Link>
           <Show when={token()}>
             <nav aria-label="Main" class="flex gap-3 sm:gap-5">

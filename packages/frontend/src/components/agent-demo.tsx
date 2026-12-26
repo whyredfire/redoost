@@ -123,9 +123,8 @@ export const AgentDemo = () => {
           Ask for a link. Get one.
         </h2>
         <p class="text-muted-foreground max-w-md text-balance">
-          Your agent builds the page, publishes it, checks it loads, and hands
-          you the link. Ask for changes, and the next version lands at the same
-          address.
+          Your agent builds the page, publishes it, and checks the link. Ask for
+          changes and the link stays the same.
         </p>
       </div>
       <p class="sr-only">

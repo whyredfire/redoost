@@ -35,8 +35,6 @@
   src: url("/fonts/GeistMonoVariable.woff2") format("woff2");
 }
 
-@custom-variant stage (@media (pointer: fine) and (min-width: 48rem) and (min-height: 40rem) and (prefers-reduced-motion: no-preference));
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

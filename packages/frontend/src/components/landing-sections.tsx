@@ -1,12 +1,15 @@
-import { defaultLimits, formatBytes } from "@redoost/shared";
+import { defaultLimits } from "@redoost/shared";
 import type { Limits } from "@redoost/shared";
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 
-import { ExampleFlight } from "@/components/example-flight";
-import type { Example } from "@/components/example-flight";
+import { ExampleGallery } from "@/components/example-gallery";
+import type { Example } from "@/components/example-gallery";
 import { ChevronDown } from "@/components/icons";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { repository } from "@/lib/config";
+import { siteLimits } from "@/lib/site-limits";
 
 const SectionHeading = (props: { title: string; children?: JSX.Element }) => (
   <div class="space-y-3 pt-14 pb-10">
@@ -28,24 +31,24 @@ const pad = "px-4 sm:px-6";
 
 const benefits = [
   {
-    amount: "1",
+    amount: "One",
     unit: "link",
-    label: "the same after every update",
+    label: "Every update, same address.",
   },
   {
     amount: "No",
     unit: "expiry",
-    label: "online until you take it down",
+    label: "Unless you choose one.",
   },
   {
     amount: "Agent",
     unit: "ready",
-    label: "Claude Code, Codex, and more",
+    label: "Claude Code, Codex, and more.",
   },
   {
     amount: "Open",
     unit: "source",
-    label: "MIT licensed, yours to host",
+    label: "MIT licensed. Self-hostable.",
   },
 ];
 
@@ -74,80 +77,90 @@ export const Benefits = () => (
 
 const uses: Example[] = [
   {
-    title: "Decks and reports in HTML",
-    text: "A pitch, a slide deck, a trip plan, or a report your AI wrote as one HTML file. Send it like a PDF, and it looks better.",
+    title: "Slide decks",
+    text: "Share an interactive presentation with a link. No attachments or downloads.",
     href: "https://paramount-nuthatch-0a20.redoost.site",
   },
   {
-    title: "Little tools that run in the browser",
-    text: "A one-page app your AI built, like this one that turns any word into a poster. Type yours and download it.",
+    title: "Interactive tools",
+    text: "Turn a small browser app into something anyone can use.",
     href: "https://close-lapwing-9b05.redoost.site",
   },
   {
-    title: "Review links that tidy up",
-    text: "Send a mockup that goes offline on Friday, so nothing is left lying around once the review is done.",
+    title: "Design previews",
+    text: "Send a mockup for review. Set it to expire when you're done.",
     href: "https://welcome-tuna-7c0d.redoost.site",
   },
   {
-    title: "CI reports you can open",
-    text: "Playwright, coverage, or Storybook output as a link on the pull request, with a token that can only publish.",
+    title: "CI reports",
+    text: "Publish test results and coverage reports directly from your pipeline.",
     href: "https://sturdy-toucan-d2a2.redoost.site",
   },
   {
-    title: "Small things for friends",
-    text: "A birthday page, a wedding schedule, or a game jam build. Addresses are words, so you can say one out loud.",
+    title: "Personal projects",
+    text: "A birthday invitation, a weekend project, or something just for fun.",
     href: "https://tremendous-nighthawk-6e04.redoost.site",
   },
 ];
 
 export const UseCases = () => (
-  <ExampleFlight
-    title="What people send with it"
-    text="Anything that ends up as HTML. More and more of it is written by an AI, and it deserves better than a file in a chat or a zip in a CI run."
+  <ExampleGallery
+    title="See what you can publish."
+    text="Choose an example to open the live site."
     examples={uses}
   />
 );
 
 const questions = (limits: Limits) => [
   {
+    question: "Is redoost free?",
+    answer:
+      "Yes. The hosted service at redoost.whyredfire.dev includes 500 MiB of free storage per account. Saved versions count toward that limit.",
+  },
+  {
+    question: "Do I need an AI agent?",
+    answer:
+      "No. Sign in and drop a folder, a zip, or a single HTML file into your browser. You can also publish from the terminal.",
+  },
+  {
     question: "Who can see what I publish?",
     answer:
-      "Anyone with the link, unless you set a password. Then visitors have to enter it first. You can take a site offline or delete it at any time.",
+      "Anyone with the link can open your site unless you set a password. You can take it offline or delete it at any time.",
   },
   {
     question: "Can my coding agent publish for me?",
     answer:
-      "Yes. Anything that can run a shell command can use the CLI, and the redoost skill teaches Claude Code, Codex, Cursor, Antigravity, and OpenCode to publish, check the page, and update it at the same link.",
+      "Yes. Paste the setup prompt into your coding agent. Once you sign in, ask it to publish your site, check the link, or update an existing site.",
   },
   {
     question: "Where are my files stored?",
     answer:
-      "In S3-compatible storage. Your browser uploads each file directly with its own signed, checksummed request, so the API never handles file contents.",
+      "Your browser uploads files directly to S3-compatible storage. The API authorizes each upload without handling the file contents.",
   },
   {
     question: "How big can a site be?",
-    answer: `Files can be up to ${formatBytes(limits.max_file_size)}, and a site up to ${formatBytes(limits.max_deployment_size)} and ${limits.max_deployment_files.toLocaleString("en")} files. Text files are gzipped in your browser first, and the limits are checked as soon as you pick the files.`,
+    answer: siteLimits(limits),
   },
   {
     question: "How long do sites stay online?",
     answer:
-      "Until you take them offline or delete them, unless you give them an expiry date. Updates keep the same address, and you can go back to an earlier version.",
+      "Sites stay online until you take them offline or delete them. You can also set an expiration date.",
   },
   {
     question: "Do I need a build step or any config?",
     answer:
-      "No. Upload what you'd serve, like an index.html and its files. redoost doesn't build anything. Single-page apps work too: unknown paths serve index.html, unless you add a 404.html.",
+      "Upload your finished site, including index.html. If your project needs a build, run it first. Single-page apps work without extra configuration.",
   },
   {
     question: "Can I run my own redoost?",
     answer:
-      "Yes. It's open source under the MIT license, with container images and a Helm chart.",
+      "Yes. The source code is MIT licensed. You can self-host with the published container images or Helm chart.",
   },
 ];
 
 export const Faq = (props: { limits: Limits | null }) => (
   <section class="pb-16">
-    <SectionHeading title="Frequently Asked Questions" />
+    <SectionHeading title="Common questions" />
     <div class={panel}>
       <For each={questions(props.limits ?? defaultLimits)}>
         {(item) => (
@@ -167,6 +180,22 @@ export const Faq = (props: { limits: Limits | null }) => (
           </details>
         )}
       </For>
+    </div>
+  </section>
+);
+
+export const StartSharing = () => (
+  <section class="flex flex-col items-center gap-6 border-t py-14 text-center">
+    <h2 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+      Ready to share something?
+    </h2>
+    <div class="flex flex-wrap justify-center gap-3">
+      <a href="#get-started" class={buttonVariants()}>
+        Get started
+      </a>
+      <a href={repository} class={buttonVariants({ variant: "outline" })}>
+        View on GitHub
+      </a>
     </div>
   </section>
 );

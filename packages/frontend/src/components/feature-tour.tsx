@@ -363,10 +363,11 @@ export const FeatureTour = () => {
       <div class="flex min-w-0 flex-col justify-between gap-4 md:gap-8">
         <div class="space-y-3">
           <h2 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-            One link, from first draft to done.
+            One link. Every version.
           </h2>
           <p class="text-muted-foreground max-w-md text-balance">
-            Publishing is one step, and the rest is there when you need it.
+            Update your site, restore an earlier version, or control who can
+            open it.
           </p>
         </div>
         <ul class="flex [scrollbar-width:none] justify-between gap-1.5 overflow-x-auto md:block">

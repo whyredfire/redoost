@@ -103,7 +103,7 @@ export const FolderDrop = (props: Props) => {
                     </div>
                     <div class="flex w-full flex-col items-center">
                       {props.heading ? (
-                        <h1 class="text-5xl font-semibold tracking-tighter text-balance sm:text-7xl lg:text-[min(6rem,9svh)]">
+                        <h1 class="text-[min(9.6vw,3rem)] leading-none font-semibold tracking-tighter text-balance max-sm:-mx-4 sm:text-7xl lg:text-[min(6rem,9svh)]">
                           {props.prompt ??
                             "Drop your site anywhere on this page"}
                         </h1>
