@@ -6,8 +6,8 @@ and get a shareable address, with no build step.
 
 **[Try it at redoost.whyredfire.dev](https://redoost.whyredfire.dev)**
 
-<img alt="The redoost dashboard" src="docs/screenshot-light.png#gh-light-mode-only">
-<img alt="The redoost dashboard" src="docs/screenshot-dark.png#gh-dark-mode-only">
+<img alt="The redoost homepage" src="docs/screenshot-light.png#gh-light-mode-only">
+<img alt="The redoost homepage" src="docs/screenshot-dark.png#gh-dark-mode-only">
 
 ## Features
 
