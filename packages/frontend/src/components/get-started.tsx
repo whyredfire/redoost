@@ -1,70 +1,28 @@
-import { createEffect, createSignal, For } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { AgentLogos } from "@/components/agent-logos";
-import { ease } from "@/components/detent/lib/motion";
 import { Check, Copy } from "@/components/icons";
+import { InstallPicker, managers } from "@/components/install-picker";
+import type { Manager } from "@/components/install-picker";
 import { Morph } from "@/components/morph";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { useCopy } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
-import { animated, useReducedMotion } from "@/lib/motion";
+import { agentPrompt, installCommands } from "@/lib/setup";
 
 type Way = "agents" | "developers";
-
-const prompt = `Fetch and follow the instructions to set me up for redoost from ${location.origin}/agent-setup.md`;
-
-const managers = ["npm", "bun", "pnpm"];
-const managerTime = 2400;
-
-const focus = (shown: () => boolean) =>
-  animated(
-    () =>
-      shown()
-        ? { opacity: 1, filter: "blur(0px)" }
-        : { opacity: 0, filter: "blur(8px)" },
-    { duration: 0.5, ease: ease.out }
-  );
-
-const line =
-  "overflow-x-auto overscroll-x-contain rounded-sm py-1.5 pr-6 whitespace-nowrap [mask-image:linear-gradient(to_left,transparent,black_1.5rem)] [scrollbar-width:none]";
-
-const Sign = (props: { children: string }) => (
-  <span class="text-brand mr-2.5 select-none">{props.children}</span>
-);
 
 const tab = "whitespace-nowrap max-sm:px-2.5 max-sm:text-[13px]";
 
 export const GetStarted = (props: { class?: string }) => {
-  const reduceMotion = useReducedMotion();
   const [chosen, setChosen] = createSignal<Way>("agents");
-  const [turn, setTurn] = createSignal(0);
-  const [held, setHeld] = createSignal(false);
+  const [manager, setManager] = createSignal<Manager>("npm");
   const { copied, copy } = useCopy();
-
-  const manager = () => managers[turn()] ?? "npm";
+  const agents = () => chosen() === "agents";
 
   const text = () =>
-    chosen() === "agents" ? prompt : `${manager()} add -g redoost`;
-
-  createEffect(
-    () =>
-      chosen() === "agents" || held() || copied() || reduceMotion()
-        ? null
-        : turn(),
-    (current) => {
-      if (current === null) {
-        return;
-      }
-
-      const timer = setTimeout(
-        () => setTurn((current + 1) % managers.length),
-        managerTime
-      );
-
-      return () => clearTimeout(timer);
-    }
-  );
+    agents() ? agentPrompt(location.origin) : installCommands[manager()];
 
   return (
     <Tabs
@@ -81,72 +39,60 @@ export const GetStarted = (props: { class?: string }) => {
           For developers
         </TabsTab>
       </TabsList>
-      <div
-        translate="no"
-        class="bg-card shadow-raised flex items-center gap-3 rounded-xl p-2 pl-4"
-        onPointerEnter={() => setHeld(true)}
-        onPointerLeave={() => setHeld(false)}
-        onFocusIn={() => setHeld(true)}
-        onFocusOut={() => setHeld(false)}
+      <TabsPanel
+        value={chosen()}
+        class="bg-card shadow-raised rounded-xl p-3 sm:p-4"
       >
-        <TabsPanel
-          value={chosen()}
-          class="grid min-w-0 flex-1 font-mono text-[13px] *:col-start-1 *:row-start-1 sm:text-sm"
+        <div
+          translate="no"
+          class="font-mono text-[13px] wrap-anywhere sm:text-sm"
         >
-          <p
-            ref={focus(() => chosen() === "agents")}
-            inert={chosen() !== "agents"}
-            class={line}
-          >
-            <Sign>›</Sign>
-            {prompt}
-          </p>
-          <p
-            ref={focus(() => chosen() === "developers")}
-            inert={chosen() !== "developers"}
-            class={line}
-          >
-            <Sign>$</Sign>
-            <span
-              class="inline-grid transition-[width] duration-500 *:col-start-1 *:row-start-1 motion-reduce:transition-none"
-              style={{ width: `${manager().length}ch` }}
-            >
-              <For each={managers}>
-                {(name) => (
-                  <span
-                    ref={focus(() => manager() === name)}
-                    aria-hidden={manager() === name ? undefined : "true"}
-                  >
-                    {name}
-                  </span>
-                )}
-              </For>
-            </span>{" "}
-            add -g redoost
-          </p>
-        </TabsPanel>
-        <Button
-          type="button"
-          class="bg-brand hover:bg-brand/85 px-3 text-black"
-          onClick={() => copy(text())}
-        >
-          <Morph
-            morphed={copied()}
-            from={
-              <>
-                <Copy />
-                Copy
-              </>
+          <span aria-hidden="true" class="text-brand mr-2 select-none">
+            {agents() ? "›" : "$"}
+          </span>
+          {text()}
+        </div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <Show
+            when={agents()}
+            fallback={
+              <InstallPicker
+                options={managers}
+                value={manager()}
+                onChange={setManager}
+              />
             }
-            to={
-              <>
-                <Check />
-                Copied
-              </>
-            }
-          />
-        </Button>
-      </div>
+          >
+            <span class="text-muted-foreground text-xs sm:text-sm">
+              Paste into your agent.
+            </span>
+          </Show>
+          <Button
+            type="button"
+            class={cn(
+              "bg-brand hover:bg-brand/85 px-3 text-black",
+              agents() && "max-[23rem]:w-full"
+            )}
+            onClick={() => copy(text())}
+          >
+            <Morph
+              morphed={copied()}
+              from={
+                <>
+                  <Copy />
+                  {agents() ? "Copy prompt" : "Copy"}
+                </>
+              }
+              to={
+                <>
+                  <Check />
+                  Copied
+                </>
+              }
+            />
+          </Button>
+        </div>
+      </TabsPanel>
     </Tabs>
   );
 };
