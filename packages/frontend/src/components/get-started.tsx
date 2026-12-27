@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
 
 import { AgentLogos } from "@/components/agent-logos";
 import { Check, Copy } from "@/components/icons";
@@ -11,18 +11,15 @@ import { useCopy } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { agentPrompt, installCommands } from "@/lib/setup";
 
-type Way = "agents" | "developers";
+const ways = ["agents", "developers"] as const;
+
+type Way = (typeof ways)[number];
 
 const tab = "whitespace-nowrap max-sm:px-2.5 max-sm:text-[13px]";
 
 export const GetStarted = (props: { class?: string }) => {
   const [chosen, setChosen] = createSignal<Way>("agents");
   const [manager, setManager] = createSignal<Manager>("npm");
-  const { copied, copy } = useCopy();
-  const agents = () => chosen() === "agents";
-
-  const text = () =>
-    agents() ? agentPrompt(location.origin) : installCommands[manager()];
 
   return (
     <Tabs
@@ -41,57 +38,72 @@ export const GetStarted = (props: { class?: string }) => {
       </TabsList>
       <TabsPanel
         value={chosen()}
-        class="bg-card shadow-raised rounded-xl p-3 sm:p-4"
+        class="bg-card shadow-raised grid rounded-xl p-3 sm:p-4"
       >
-        <div
-          translate="no"
-          class="font-mono text-[13px] wrap-anywhere sm:text-sm"
-        >
-          <span aria-hidden="true" class="text-brand mr-2 select-none">
-            {agents() ? "›" : "$"}
-          </span>
-          {text()}
-        </div>
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <Show
-            when={agents()}
-            fallback={
-              <InstallPicker
-                options={managers}
-                value={manager()}
-                onChange={setManager}
-              />
-            }
-          >
-            <span class="text-muted-foreground text-xs sm:text-sm">
-              Paste into your agent.
-            </span>
-          </Show>
-          <Button
-            type="button"
-            class={cn(
-              "bg-brand hover:bg-brand/85 px-3 text-black",
-              agents() && "max-[23rem]:w-full"
-            )}
-            onClick={() => copy(text())}
-          >
-            <Morph
-              morphed={copied()}
-              from={
-                <>
-                  <Copy />
-                  {agents() ? "Copy prompt" : "Copy"}
-                </>
-              }
-              to={
-                <>
-                  <Check />
-                  Copied
-                </>
-              }
-            />
-          </Button>
-        </div>
+        {ways.map((way) => {
+          const agents = way === "agents";
+          const { copied, copy } = useCopy();
+
+          const text = () =>
+            agents ? agentPrompt(location.origin) : installCommands[manager()];
+
+          return (
+            <div
+              class={cn(
+                "col-start-1 row-start-1 flex min-w-0 flex-col",
+                chosen() !== way && "invisible"
+              )}
+              inert={chosen() !== way}
+            >
+              <div
+                translate="no"
+                class="flex-1 content-center font-mono text-[13px] wrap-anywhere sm:text-sm"
+              >
+                <span aria-hidden="true" class="text-brand mr-2 select-none">
+                  {agents ? "›" : "$"}
+                </span>
+                {text()}
+              </div>
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                {agents ? (
+                  <span class="text-muted-foreground text-xs sm:text-sm">
+                    Paste into your agent.
+                  </span>
+                ) : (
+                  <InstallPicker
+                    options={managers}
+                    value={manager()}
+                    onChange={setManager}
+                  />
+                )}
+                <Button
+                  type="button"
+                  class={cn(
+                    "bg-brand hover:bg-brand/85 px-3 text-black",
+                    agents && "max-[23rem]:w-full"
+                  )}
+                  onClick={() => copy(text())}
+                >
+                  <Morph
+                    morphed={copied()}
+                    from={
+                      <>
+                        <Copy />
+                        {agents ? "Copy prompt" : "Copy"}
+                      </>
+                    }
+                    to={
+                      <>
+                        <Check />
+                        Copied
+                      </>
+                    }
+                  />
+                </Button>
+              </div>
+            </div>
+          );
+        })}
       </TabsPanel>
     </Tabs>
   );

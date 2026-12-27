@@ -4,14 +4,13 @@ import { createSignal, For, Show } from "solid-js";
 import {
   CalendarClock,
   Check,
+  ChevronDown,
   FolderUp,
   GitPullRequest,
   History,
   KeyRound,
-  Minus,
   Pause,
   Play,
-  Plus,
   RefreshCw,
 } from "@/components/icons";
 import type { LucideIcon } from "@/components/icons";
@@ -19,6 +18,7 @@ import { LiveDot } from "@/components/live-dot";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { useReducedMotion } from "@/lib/motion";
+import { mobileTour, nextDemo } from "@/lib/tour";
 
 const slug = "brave-otter-1a2b";
 const stepTime = 5500;
@@ -72,14 +72,16 @@ const DemoCard = (props: {
   const Icon = props.icon;
 
   return (
-    <div class="bg-card animate-rise w-full max-w-sm space-y-5 rounded-2xl p-4 text-sm shadow-xl motion-reduce:animate-none sm:p-5">
+    <div class="bg-card animate-rise w-full max-w-sm space-y-4 rounded-2xl p-4 text-sm shadow-xl motion-reduce:animate-none max-[23rem]:p-3 sm:space-y-5 sm:p-5">
       <div class="flex items-center gap-2 sm:gap-3">
-        <span class="bg-brand/10 text-brand grid size-9 shrink-0 place-items-center rounded-lg">
+        <span class="bg-brand/10 text-brand grid size-9 shrink-0 place-items-center rounded-lg max-[25rem]:hidden">
           <Icon class="size-4" />
         </span>
         <div class="min-w-0 flex-1">
-          <p class="truncate font-medium">{props.title}</p>
-          <p class="text-muted-foreground truncate text-xs">{props.detail}</p>
+          <p class="font-medium text-pretty wrap-anywhere">{props.title}</p>
+          <p class="text-muted-foreground text-xs wrap-anywhere">
+            {props.detail}
+          </p>
         </div>
         {props.pill}
       </div>
@@ -122,11 +124,11 @@ const VersionRow = (props: {
   note: string;
   children?: JSX.Element;
 }) => (
-  <div class="flex h-11 items-center gap-3 border-t">
+  <div class="flex min-h-11 items-center gap-2 border-t py-1 sm:gap-3">
     <span class="text-muted-foreground font-mono text-xs">
       v{props.version}
     </span>
-    <span class="min-w-0 flex-1 truncate">{props.note}</span>
+    <span class="min-w-0 flex-1 text-pretty">{props.note}</span>
     {props.children}
   </div>
 );
@@ -141,7 +143,7 @@ const UpdateDemo = () => (
     <div>
       <Rise at={900}>
         <VersionRow version={3} note="Darker hero">
-          <Pill>2 files changed</Pill>
+          <Pill>2 files</Pill>
         </VersionRow>
       </Rise>
       <VersionRow version={2} note="Shorter FAQ" />
@@ -243,7 +245,7 @@ const ExpiryDemo = () => (
 const CiDemo = () => (
   <DemoCard
     icon={GitPullRequest}
-    title="Redesign the pricing page"
+    title="Pricing page redesign"
     detail="Pull request #42"
     pill={
       <Swap
@@ -267,7 +269,7 @@ const CiDemo = () => (
       </For>
     </div>
     <Rise at={2300} class="bg-muted rounded-lg px-3 py-2.5 text-xs">
-      Preview ready: <span class="font-mono">{slug}</span>
+      Preview ready: <span class="font-mono whitespace-nowrap">{slug}</span>
     </Rise>
   </DemoCard>
 );
@@ -359,8 +361,11 @@ export const FeatureTour = () => {
   };
 
   return (
-    <section class="grid gap-4 border-t py-14 md:grid-cols-[2fr_3fr] md:gap-12">
-      <div class="flex min-w-0 flex-col justify-between gap-4 md:gap-8">
+    <section
+      id="features"
+      class="grid scroll-mt-16 gap-4 border-t py-14 lg:grid-cols-[2fr_3fr] lg:gap-12"
+    >
+      <div class="flex min-w-0 flex-col justify-between gap-4 lg:gap-8">
         <div class="space-y-3">
           <h2 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
             One link. Every version.
@@ -370,7 +375,34 @@ export const FeatureTour = () => {
             open it.
           </p>
         </div>
-        <ul class="flex [scrollbar-width:none] justify-between gap-1.5 overflow-x-auto md:block">
+        <fieldset
+          aria-label="Site features"
+          class="border-border/70 grid grid-cols-[1fr_1fr_1fr_1.15fr] border-b lg:hidden"
+        >
+          <For each={mobileTour}>
+            {(group) => {
+              const selected = () => group.demos.includes(active());
+
+              return (
+                <button
+                  type="button"
+                  aria-pressed={selected() ? "true" : "false"}
+                  aria-controls="tour-description"
+                  class={cn(
+                    "before:bg-border/70 relative min-h-11 cursor-pointer text-[13px] font-medium transition-colors before:absolute before:inset-y-3.5 before:left-0 before:w-px first:before:hidden max-[22rem]:text-xs",
+                    selected()
+                      ? "text-foreground after:bg-brand after:absolute after:inset-x-1/4 after:-bottom-px after:h-0.5 after:rounded-full"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                  onClick={() => pick(nextDemo(group.demos, active()))}
+                >
+                  {group.title}
+                </button>
+              );
+            }}
+          </For>
+        </fieldset>
+        <ul class="hidden lg:block">
           <For each={steps}>
             {(step, index) => {
               const open = () => active() === index();
@@ -383,26 +415,25 @@ export const FeatureTour = () => {
                       aria-expanded={open() ? "true" : "false"}
                       aria-controls={`tour-${index()}`}
                       class={cn(
-                        "hover:text-foreground flex w-full cursor-pointer items-center justify-between py-3 text-left font-medium transition-colors max-md:border-b-2 max-md:text-[13px] max-md:whitespace-nowrap",
-                        open()
-                          ? "max-md:border-brand"
-                          : "text-muted-foreground max-md:border-transparent"
+                        "hover:text-foreground flex w-full cursor-pointer items-center justify-between py-3 text-left font-medium transition-colors",
+                        !open() && "text-muted-foreground"
                       )}
                       onClick={() => pick(index())}
                     >
                       {step.title}
-                      <span class="max-md:hidden">
-                        <Show when={open()} fallback={<Plus class="size-4" />}>
-                          <Minus class="size-4" />
-                        </Show>
-                      </span>
+                      <ChevronDown
+                        class={cn(
+                          "size-4 shrink-0 motion-safe:transition-transform",
+                          open() && "rotate-180"
+                        )}
+                      />
                     </button>
                   </h3>
                   <div
                     id={`tour-${index()}`}
                     inert={!open()}
                     class={cn(
-                      "hidden transition-[grid-template-rows,opacity] duration-500 motion-reduce:transition-none md:grid",
+                      "grid transition-[grid-template-rows,opacity] duration-500 motion-reduce:transition-none",
                       open()
                         ? "grid-rows-[1fr] opacity-100"
                         : "grid-rows-[0fr] opacity-0"
@@ -419,7 +450,10 @@ export const FeatureTour = () => {
             }}
           </For>
         </ul>
-        <p class="text-muted-foreground min-h-10 text-sm md:hidden">
+        <p
+          id="tour-description"
+          class="text-muted-foreground min-h-10 text-sm lg:hidden"
+        >
           {steps[active()]?.text}
         </p>
       </div>
@@ -427,7 +461,7 @@ export const FeatureTour = () => {
         <div
           aria-hidden="true"
           class={cn(
-            "bg-muted relative grid h-84 grid-cols-[minmax(0,1fr)] place-items-center overflow-hidden rounded-2xl p-4 sm:p-5 md:h-auto md:min-h-104",
+            "bg-muted relative grid h-84 grid-cols-[minmax(0,1fr)] place-items-center overflow-hidden rounded-2xl p-4 max-[23rem]:p-2 sm:p-5 lg:h-auto lg:min-h-104",
             paused() && "[&_*]:[animation-play-state:paused]!"
           )}
         >
@@ -472,7 +506,7 @@ export const FeatureTour = () => {
             type="button"
             variant="ghost"
             size="icon"
-            class="absolute right-2.5 bottom-3 rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70 hover:text-white active:bg-black/70 md:right-4 md:bottom-5"
+            class="absolute right-2.5 bottom-3 rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70 hover:text-white active:bg-black/70 lg:right-4 lg:bottom-5"
             aria-label={paused() ? "Play the steps" : "Pause the steps"}
             onClick={toggle}
           >

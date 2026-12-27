@@ -13,7 +13,6 @@ import {
   Copy as CopyNode,
   FolderUp as FolderUpNode,
   GitPullRequest as GitPullRequestNode,
-  Minus as MinusNode,
   ExternalLink as ExternalLinkNode,
   Globe as GlobeNode,
   HardDrive as HardDriveNode,
@@ -96,7 +95,6 @@ export const CircleCheck = icon("circle-check", CircleCheckNode);
 export const Copy = icon("copy", CopyNode);
 export const FolderUp = icon("folder-up", FolderUpNode);
 export const GitPullRequest = icon("git-pull-request", GitPullRequestNode);
-export const Minus = icon("minus", MinusNode);
 export const ExternalLink = icon("external-link", ExternalLinkNode);
 export const Globe = icon("globe", GlobeNode);
 export const HardDrive = icon("hard-drive", HardDriveNode);
