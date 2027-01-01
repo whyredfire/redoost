@@ -26,12 +26,14 @@ const PASS_AUDIENCE: &str = "redoost:site";
 // Each one takes 19 MiB and most of a core, so visitors can't start many at once
 static HASHING: Semaphore = Semaphore::const_new(2);
 
+#[tracing::instrument(name = "Hash password", level = "debug", skip_all)]
 pub async fn hash(password: String) -> Result<String> {
     let _turn = HASHING.acquire().await?;
     let hash = spawn_blocking(move || Argon2::default().hash_password(password.as_bytes()));
     Ok(hash.await?.map_err(|error| anyhow!("{error}"))?.to_string())
 }
 
+#[tracing::instrument(name = "Check password", level = "debug", skip_all)]
 pub async fn is_correct(password: String, hash: String) -> Result<bool> {
     let _turn = HASHING.acquire().await?;
     let check = spawn_blocking(move || {

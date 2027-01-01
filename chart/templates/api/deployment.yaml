@@ -44,6 +44,11 @@ spec:
           imagePullPolicy: {{ .Values.api.image.pullPolicy }}
           envFrom:
             {{- include "redoost.apiEnvFrom" . | nindent 12 }}
+          {{- with .Values.tracing.endpoint }}
+          env:
+            - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+              value: {{ . | quote }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8000

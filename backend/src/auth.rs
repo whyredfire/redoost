@@ -13,11 +13,11 @@ use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::config::{Provider, Settings};
+use crate::db::{Connection, Pool};
 use crate::error::{ApiError, ApiResult, parse_body};
 use crate::models::{
     ApiToken, ApiTokenCreate, CliLoginClaim, Scope, SignIn, TokenSource, User, now,
@@ -163,7 +163,7 @@ impl FromRequestParts<AppState> for Principal {
         validation.set_required_spec_claims(&["exp", "sub"]);
         let claims: SessionClaims =
             verify(&state.settings, credentials, &mut validation).ok_or_else(invalid_token)?;
-        let user = find_active_user(&mut *state.db.acquire().await?, claims.sub)
+        let user = find_active_user(&mut state.db.acquire().await?, claims.sub)
             .await?
             .ok_or_else(invalid_token)?;
         Ok(Principal { user, token: None })
@@ -175,7 +175,7 @@ async fn api_token_principal(state: &AppState, token: &str) -> ApiResult<Princip
     let api_token: Option<ApiToken> =
         sqlx::query_as("SELECT * FROM api_token WHERE secret_hash = $1")
             .bind(hash_secret(token))
-            .fetch_optional(&mut *db)
+            .fetch_optional(db.with_operation("SELECT", "api_token"))
             .await?;
     let now = now();
     let api_token = api_token.filter(|api_token| {
@@ -197,7 +197,7 @@ async fn api_token_principal(state: &AppState, token: &str) -> ApiResult<Princip
         sqlx::query("UPDATE api_token SET last_used_at = $2 WHERE id = $1")
             .bind(&api_token.id)
             .bind(now)
-            .execute(&mut *db)
+            .execute(db.with_operation("UPDATE", "api_token"))
             .await?;
     }
     Ok(Principal {
@@ -207,7 +207,7 @@ async fn api_token_principal(state: &AppState, token: &str) -> ApiResult<Princip
 }
 
 /// Finds the user a request comes from, recording that they were active.
-async fn find_active_user(db: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<User>> {
+async fn find_active_user(db: &mut impl Connection, id: Uuid) -> sqlx::Result<Option<User>> {
     let user = find_user(db, id).await?;
     let now = now();
     if let Some(user) = &user
@@ -218,16 +218,16 @@ async fn find_active_user(db: &mut PgConnection, id: Uuid) -> sqlx::Result<Optio
         sqlx::query("UPDATE users SET last_seen_at = $2 WHERE id = $1")
             .bind(user.id)
             .bind(now)
-            .execute(db)
+            .execute(db.with_operation("UPDATE", "users"))
             .await?;
     }
     Ok(user)
 }
 
-async fn find_user(db: &mut PgConnection, id: Uuid) -> sqlx::Result<Option<User>> {
+async fn find_user(db: &mut impl Connection, id: Uuid) -> sqlx::Result<Option<User>> {
     sqlx::query_as("SELECT * FROM users WHERE id = $1")
         .bind(id)
-        .fetch_optional(db)
+        .fetch_optional(db.with_operation("SELECT", "users"))
         .await
 }
 
@@ -277,19 +277,19 @@ async fn delete_user(State(state): State<AppState>, principal: Principal) -> Api
 pub async fn delete_account(state: &AppState, user_id: Uuid) -> ApiResult<()> {
     let slugs: Vec<String> = sqlx::query_scalar("SELECT slug FROM deployment WHERE owner_id = $1")
         .bind(user_id)
-        .fetch_all(&state.db)
+        .fetch_all(state.db.with_operation("SELECT", "deployment"))
         .await?;
     // Files go first, so a failed delete leaves the account in place to retry
     state.storage.delete_sites(&slugs).await?;
     let mut tx = state.db.begin().await?;
     sqlx::query("DELETE FROM deployment WHERE owner_id = $1")
         .bind(user_id)
-        .execute(&mut *tx)
+        .execute(tx.with_operation("DELETE", "deployment"))
         .await?;
     // Its tokens, sign-ins, offers, and discarded folders go with it
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(user_id)
-        .execute(&mut *tx)
+        .execute(tx.with_operation("DELETE", "users"))
         .await?;
     tx.commit().await?;
     Ok(())
@@ -297,7 +297,7 @@ pub async fn delete_account(state: &AppState, user_id: Uuid) -> ApiResult<()> {
 
 /// The secret is handed out once and kept only as a hash.
 async fn new_api_token(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     user: &User,
     name: &str,
     source: TokenSource,
@@ -329,7 +329,7 @@ async fn new_api_token(
     .bind(api_token.created_at)
     .bind(api_token.last_used_at)
     .bind(api_token.expires_at)
-    .execute(db)
+    .execute(db.with_operation("INSERT", "api_token"))
     .await?;
     Ok((api_token, secret))
 }
@@ -380,7 +380,7 @@ async fn list_api_tokens(
     let api_tokens =
         sqlx::query_as("SELECT * FROM api_token WHERE user_id = $1 ORDER BY created_at DESC")
             .bind(user.id)
-            .fetch_all(&state.db)
+            .fetch_all(state.db.with_operation("SELECT", "api_token"))
             .await?;
     Ok(Json(api_tokens))
 }
@@ -393,7 +393,7 @@ async fn revoke_current_token(
     if let Some(api_token) = principal.token {
         sqlx::query("DELETE FROM api_token WHERE id = $1")
             .bind(api_token.id)
-            .execute(&state.db)
+            .execute(state.db.with_operation("DELETE", "api_token"))
             .await?;
     }
     Ok(StatusCode::NO_CONTENT)
@@ -408,7 +408,7 @@ async fn revoke_api_token(
     let deleted = sqlx::query("DELETE FROM api_token WHERE id = $1 AND user_id = $2")
         .bind(token_id)
         .bind(user.id)
-        .execute(&state.db)
+        .execute(state.db.with_operation("DELETE", "api_token"))
         .await?;
     if deleted.rows_affected() == 0 {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Token not found"));
@@ -474,7 +474,7 @@ async fn approve_cli_login(
     .bind(secret_hash)
     .bind(user.id)
     .bind(expires_at)
-    .execute(&state.db)
+    .execute(state.db.with_operation("INSERT", "cli_login"))
     .await?;
     if inserted.rows_affected() == 0 {
         return Err(expired_link());
@@ -517,7 +517,7 @@ async fn claim_cli_login(
     .bind(&login_id)
     .bind(hash_secret(&body.secret))
     .bind(now())
-    .fetch_optional(&mut *tx)
+    .fetch_optional(tx.with_operation("UPDATE", "cli_login"))
     .await?;
     let user = match user_id.flatten() {
         Some(user_id) => find_user(&mut tx, user_id).await?,
@@ -527,7 +527,7 @@ async fn claim_cli_login(
         let (secret_hash, _) = read_cli_login(&state.settings, &login_id)?;
         let stored: Option<String> = sqlx::query_scalar("SELECT id FROM cli_login WHERE id = $1")
             .bind(&login_id)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(tx.with_operation("SELECT", "cli_login"))
             .await?;
         if constant_time_eq(&secret_hash, &hash_secret(&body.secret)) && stored.is_none() {
             return Ok(StatusCode::ACCEPTED.into_response());
@@ -561,20 +561,20 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 
 /// Someone new to the provider gets the account that has their email, when there is one.
 pub async fn sign_in_user(
-    db: &PgPool,
+    db: &Pool,
     provider: Provider,
     info: &oidc::UserInfo,
 ) -> sqlx::Result<User> {
     let mut tx = db.begin().await?;
     // One at a time, so signing in twice at once can't make two accounts
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('redoost:sign-in'))")
-        .execute(&mut *tx)
+        .execute(&mut tx)
         .await?;
     let mut user_id: Option<Uuid> =
         sqlx::query_scalar("SELECT user_id FROM identity WHERE provider = $1 AND subject = $2")
             .bind(provider)
             .bind(&info.sub)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(tx.with_operation("SELECT", "identity"))
             .await?;
     // Only verified emails are kept; a second account at the same provider stays separate, as its email may have changed hands
     if user_id.is_none() {
@@ -586,7 +586,7 @@ pub async fn sign_in_user(
         )
         .bind(&info.email)
         .bind(provider)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(tx.with_operation("SELECT", "users"))
         .await?;
     }
     let user: User = sqlx::query_as(
@@ -605,7 +605,7 @@ pub async fn sign_in_user(
     .bind(&info.name)
     .bind(&info.picture)
     .bind(now())
-    .fetch_one(&mut *tx)
+    .fetch_one(tx.with_operation("INSERT", "users"))
     .await?;
     sqlx::query(
         "INSERT INTO identity (provider, subject, user_id) VALUES ($1, $2, $3)
@@ -614,7 +614,7 @@ pub async fn sign_in_user(
     .bind(provider)
     .bind(&info.sub)
     .bind(user.id)
-    .execute(&mut *tx)
+    .execute(tx.with_operation("INSERT", "identity"))
     .await?;
     tx.commit().await?;
     Ok(user)

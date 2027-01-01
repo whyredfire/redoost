@@ -4,6 +4,7 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
 use common::{ANONYMOUS, TestApp, unreachable};
+use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
 use redoost_api::logs::{LogFormat, subscriber};
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -26,9 +27,17 @@ impl Write for Logs {
 impl Logs {
     // The test's server runs on the test's own thread, so this sees its logs and no other test's
     fn collect(format: LogFormat, level: Level) -> (Logs, DefaultGuard) {
+        Logs::collect_traced(format, level, None)
+    }
+
+    fn collect_traced(
+        format: LogFormat,
+        level: Level,
+        traces: Option<&SdkTracerProvider>,
+    ) -> (Logs, DefaultGuard) {
         let logs = Logs::default();
         let writer = logs.clone();
-        let subscriber = subscriber(format, level, move || writer.clone());
+        let subscriber = subscriber(format, level, move || writer.clone(), traces);
         (logs, tracing::subscriber::set_default(subscriber))
     }
 
@@ -69,6 +78,7 @@ async fn requests_are_flat_json_lines() {
     let timestamp = line["timestamp"].as_str().unwrap();
     assert!(chrono::DateTime::parse_from_rfc3339(timestamp).is_ok());
     assert!(line.as_object().unwrap().values().all(|v| !v.is_object()));
+    assert!(line.get("trace_id").is_none());
 
     assert_eq!(requests[1]["status"], 404);
     assert_eq!(requests[1]["level"], "INFO");
@@ -111,6 +121,22 @@ async fn only_failed_health_checks_are_logged() {
     assert_eq!(requests[0]["level"], "ERROR");
     assert_eq!(requests[0]["status"], 503);
     assert!(requests[0]["error"].is_string());
+}
+
+#[tokio::test]
+async fn traced_requests_carry_their_trace_id() {
+    let app = TestApp::start().await;
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let (logs, _guard) = Logs::collect_traced(LogFormat::Json, Level::INFO, Some(&provider));
+    app.get("/api/version", ANONYMOUS).await;
+
+    let spans = exporter.get_finished_spans().unwrap();
+    let trace_id = spans[0].span_context.trace_id().to_string();
+    assert_eq!(logs.requests()[0]["trace_id"], trace_id);
+    assert_eq!(logs.lines().len(), 1);
 }
 
 #[tokio::test]

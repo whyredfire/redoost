@@ -180,6 +180,7 @@ impl Storage {
         self.read_files(folder, &keys).await
     }
 
+    #[tracing::instrument(name = "Check stored files", level = "debug", skip_all, fields(redoost.files = keys.len() as i64))]
     pub async fn read_files(
         &self,
         folder: &str,
@@ -238,6 +239,7 @@ impl Storage {
     }
 
     /// Copies keep their checksum, type, and encoding, so they check out like uploads.
+    #[tracing::instrument(name = "Copy unchanged files", level = "debug", skip_all, fields(redoost.files = paths.len() as i64))]
     pub async fn copy_files(&self, source: &str, target: &str, paths: &[String]) -> Result<()> {
         let copies = paths.iter().map(|path| async move {
             let source = format!(

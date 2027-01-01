@@ -143,6 +143,11 @@ Egress rule for cluster DNS
 {{- include "redoost.port" (dict "host" $s3.host "default" (ternary "443" "80" (eq $s3.scheme "https"))) }}
 {{- end }}
 
+{{- define "redoost.tracingPort" -}}
+{{- $endpoint := urlParse .Values.tracing.endpoint }}
+{{- include "redoost.port" (dict "host" $endpoint.host "default" (ternary "443" "80" (eq $endpoint.scheme "https"))) }}
+{{- end }}
+
 {{/*
 With database.existingSecret the URL isn't known here, so it falls back to 5432
 */}}

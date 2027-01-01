@@ -41,4 +41,10 @@ spec:
         {{- toYaml .Values.networkPolicy.database | nindent 8 }}
       ports:
         - port: {{ include "redoost.databasePort" . }}
+    {{- if and .Values.tracing.endpoint .Values.networkPolicy.tracing }}
+    - to:
+        {{- toYaml .Values.networkPolicy.tracing | nindent 8 }}
+      ports:
+        - port: {{ include "redoost.tracingPort" . }}
+    {{- end }}
 {{- end }}

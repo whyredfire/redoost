@@ -4,7 +4,8 @@ use anyhow::Result;
 use clap::Parser;
 use redoost_api::config::Settings;
 use redoost_api::logs::{self, LogFormat};
-use redoost_api::{AppState, app, cleanup, deployments, migrate, setup_bucket};
+use redoost_api::{AppState, app, cleanup, deployments, migrate, setup_bucket, traces};
+use sqlx::PgPool;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing::Level;
@@ -33,10 +34,26 @@ async fn main() -> ExitCode {
         .map_or((LogFormat::Json, Level::INFO), |settings| {
             (settings.log_format, settings.log_level)
         });
-    logs::subscriber(format, level, std::io::stdout).init();
+    // Only requests are worth tracing; the jobs log what they did
+    let tracer = match (&command, &settings) {
+        (Command::Serve, Ok(settings)) => traces::from_env(&settings.version),
+        _ => Ok(None),
+    };
+    let provider = tracer.as_ref().ok().and_then(Option::as_ref);
+    logs::subscriber(format, level, std::io::stdout, provider).init();
     // Otherwise panics are printed as several lines of plain text
     std::panic::set_hook(Box::new(|panic| tracing::error!("{panic}")));
-    match run(command, settings).await {
+    if let Err(error) = &tracer {
+        tracing::error!("Requests aren't traced: {error:#}");
+    }
+    let result = run(command, settings).await;
+    // Sends the last spans, giving up after 5 seconds
+    if let Some(provider) = provider
+        && let Err(error) = provider.shutdown()
+    {
+        tracing::warn!("Couldn't send the last traces: {error}");
+    }
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");
@@ -50,7 +67,7 @@ async fn run(command: Command, settings: Result<Settings>) -> Result<()> {
     match command {
         Command::Serve => serve(state).await,
         Command::Migrate => {
-            migrate(&state.db).await?;
+            migrate(&PgPool::connect(&state.settings.database_url).await?).await?;
             deployments::move_root_sites(&state).await
         }
         Command::Cleanup => {

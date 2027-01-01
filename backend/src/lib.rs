@@ -2,6 +2,7 @@ pub mod admin;
 pub mod auth;
 pub mod cleanup;
 pub mod config;
+pub mod db;
 pub mod deployments;
 pub mod error;
 pub mod github;
@@ -12,6 +13,7 @@ pub mod passwords;
 pub mod setup_bucket;
 pub mod sites;
 pub mod storage;
+pub mod traces;
 
 use std::sync::Arc;
 
@@ -26,7 +28,9 @@ use axum::{Json, Router};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use sqlx_otel::PoolBuilder;
 use tokio::sync::OnceCell;
+use tower_http::trace::TraceLayer;
 
 use crate::config::Settings;
 use crate::error::ApiError;
@@ -39,7 +43,7 @@ pub const MAX_BODY_SIZE: usize = 8 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub db: PgPool,
+    pub db: db::Pool,
     pub settings: Arc<Settings>,
     pub storage: Storage,
     /// The sign-in provider's configuration, read on first use
@@ -51,7 +55,7 @@ impl AppState {
         // Connects on first use, so the API starts while Postgres is still coming up
         let db = PgPoolOptions::new().connect_lazy(&settings.database_url)?;
         Ok(AppState {
-            db,
+            db: PoolBuilder::from(db).build(),
             storage: Storage::new(&settings),
             settings: Arc::new(settings),
             oidc_metadata: Arc::default(),
@@ -77,6 +81,17 @@ pub fn app(state: AppState) -> Router {
         .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn(limit_body_size))
         .layer(middleware::from_fn(logs::log_request))
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(traces::request_span)
+                .on_response(traces::record_response)
+                // These only log, which log_request does already
+                .on_request(())
+                .on_body_chunk(())
+                .on_eos(())
+                .on_failure(()),
+        )
+        .layer(middleware::from_fn(traces::skip_health_checks))
         .with_state(state)
 }
 

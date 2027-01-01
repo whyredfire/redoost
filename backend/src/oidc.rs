@@ -1,6 +1,8 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use reqwest_middleware::{ClientBuilder, ClientWithMiddleware, RequestBuilder};
+use reqwest_tracing::TracingMiddleware;
 use serde::Deserialize;
 
 use crate::AppState;
@@ -58,15 +60,18 @@ impl UserInfo {
     }
 }
 
-pub(crate) fn client() -> Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
+pub(crate) fn client() -> Result<ClientWithMiddleware> {
+    let client = reqwest::Client::builder()
         // GitHub refuses requests without one
         .user_agent("redoost")
         .timeout(Duration::from_secs(10))
-        .build()?)
+        .build()?;
+    Ok(ClientBuilder::new(client)
+        .with(TracingMiddleware::default())
+        .build())
 }
 
-async fn discover(state: &AppState, http: &reqwest::Client) -> Result<OidcMetadata> {
+async fn discover(state: &AppState, http: &ClientWithMiddleware) -> Result<OidcMetadata> {
     let metadata = state.oidc_metadata.get_or_try_init(|| async {
         let issuer = state
             .settings
@@ -90,7 +95,7 @@ pub async fn read_metadata(state: &AppState) -> Result<OidcMetadata, OidcError> 
         .map_err(|_| OidcError("Couldn't read the provider's configuration"))
 }
 
-pub(crate) async fn access_token(request: reqwest::RequestBuilder) -> Result<String> {
+pub(crate) async fn access_token(request: RequestBuilder) -> Result<String> {
     // GitHub answers with a form unless asked for JSON
     let request = request.header(reqwest::header::ACCEPT, "application/json");
     let response = request.send().await?.error_for_status()?;

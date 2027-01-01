@@ -10,13 +10,13 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
 use sqlx::types::Json as JsonColumn;
 use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::Principal;
 use crate::config::{Settings, human_readable};
+use crate::db::Connection;
 use crate::error::{ApiError, ApiResult, parse_body};
 use crate::models::{
     Deployment, DeploymentChange, DeploymentState, Manifest, ManifestFile, Scope, SitesChange,
@@ -72,16 +72,20 @@ pub fn router() -> Router<AppState> {
 }
 
 pub async fn find_deployment(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     slug: &str,
 ) -> sqlx::Result<Option<Deployment>> {
     sqlx::query_as("SELECT * FROM deployment WHERE slug = $1")
         .bind(slug)
-        .fetch_optional(db)
+        .fetch_optional(db.with_operation("SELECT", "deployment"))
         .await
 }
 
-async fn owned_deployment(db: &mut PgConnection, slug: &str, user: &User) -> ApiResult<Deployment> {
+async fn owned_deployment(
+    db: &mut impl Connection,
+    slug: &str,
+    user: &User,
+) -> ApiResult<Deployment> {
     let deployment = find_deployment(db, slug)
         .await?
         .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Deployment not found"))?;
@@ -91,15 +95,15 @@ async fn owned_deployment(db: &mut PgConnection, slug: &str, user: &User) -> Api
     Ok(deployment)
 }
 
-async fn lock_deployment(db: &mut PgConnection, slug: &str) -> ApiResult<Deployment> {
+async fn lock_deployment(db: &mut impl Connection, slug: &str) -> ApiResult<Deployment> {
     sqlx::query_as("SELECT * FROM deployment WHERE slug = $1 FOR UPDATE")
         .bind(slug)
-        .fetch_optional(db)
+        .fetch_optional(db.with_operation("SELECT", "deployment"))
         .await?
         .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "Deployment not found"))
 }
 
-async fn insert_deployment(db: &mut PgConnection, deployment: &Deployment) -> sqlx::Result<()> {
+async fn insert_deployment(db: &mut impl Connection, deployment: &Deployment) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO deployment (slug, state, file_count, total_size, storage_size, version_count, spa, enabled,
              description, created_at, expires_at, locked_until, owner_id, folder, pending_folder, pending_size,
@@ -124,12 +128,12 @@ async fn insert_deployment(db: &mut PgConnection, deployment: &Deployment) -> sq
     .bind(deployment.pending_size)
     .bind(&deployment.pending_digest)
     .bind(&deployment.password_hash)
-    .execute(db)
+    .execute(db.with_operation("INSERT", "deployment"))
     .await?;
     Ok(())
 }
 
-async fn save_deployment(db: &mut PgConnection, deployment: &Deployment) -> sqlx::Result<()> {
+async fn save_deployment(db: &mut impl Connection, deployment: &Deployment) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE deployment SET state = $2, file_count = $3, total_size = $4, storage_size = $5, version_count = $6,
              spa = $7, enabled = $8, description = $9, expires_at = $10, locked_until = $11, folder = $12,
@@ -151,14 +155,14 @@ async fn save_deployment(db: &mut PgConnection, deployment: &Deployment) -> sqlx
     .bind(&deployment.pending_folder)
     .bind(deployment.pending_size)
     .bind(&deployment.pending_digest)
-    .execute(db)
+    .execute(db.with_operation("UPDATE", "deployment"))
     .await?;
     Ok(())
 }
 
 /// Leaves out a site being changed, as callers count it at the size it's about to take.
 async fn used_storage(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     user: &User,
     replacing: Option<&str>,
 ) -> sqlx::Result<i64> {
@@ -174,12 +178,16 @@ async fn used_storage(
     .bind(user.id)
     .bind(now())
     .bind(replacing)
-    .fetch_one(db)
+    .fetch_one(db.with_operation("SELECT", "deployment"))
     .await
 }
 
 /// What trimming frees once a new version is added: the oldest beyond the kept ones.
-async fn trimmed_size(db: &mut PgConnection, settings: &Settings, slug: &str) -> sqlx::Result<i64> {
+async fn trimmed_size(
+    db: &mut impl Connection,
+    settings: &Settings,
+    slug: &str,
+) -> sqlx::Result<i64> {
     sqlx::query_scalar(
         "SELECT coalesce(sum(size), 0)::bigint FROM (
              SELECT size FROM version WHERE slug = $1 ORDER BY created_at DESC OFFSET $2
@@ -187,12 +195,12 @@ async fn trimmed_size(db: &mut PgConnection, settings: &Settings, slug: &str) ->
     )
     .bind(slug)
     .bind(settings.kept_versions as i64 - 1)
-    .fetch_one(db)
+    .fetch_one(db.with_operation("SELECT", "version"))
     .await
 }
 
 async fn check_quota(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     settings: &Settings,
     user: &User,
     size: i64,
@@ -201,7 +209,7 @@ async fn check_quota(
     // Locks the user's row until commit, or concurrent uploads could all see the same usage and go ahead
     sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE")
         .bind(user.id)
-        .execute(&mut *db)
+        .execute(db.with_operation("SELECT", "users"))
         .await?;
     let used = used_storage(db, user, replacing).await?;
     let limit = user.account_limit(settings);
@@ -234,7 +242,7 @@ fn manifest_digest(manifest: &Manifest) -> String {
 }
 
 /// Keeps an unfinished upload's folder counted until its policies stop working.
-async fn discard_upload(db: &mut PgConnection, deployment: &Deployment) -> sqlx::Result<()> {
+async fn discard_upload(db: &mut impl Connection, deployment: &Deployment) -> sqlx::Result<()> {
     let Some(folder) = &deployment.pending_folder else {
         return Ok(());
     };
@@ -247,7 +255,7 @@ async fn discard_upload(db: &mut PgConnection, deployment: &Deployment) -> sqlx:
         .bind(deployment.owner_id)
         .bind(size)
         .bind(deployment.locked_until.max(now()))
-        .execute(db)
+        .execute(db.with_operation("INSERT", "discarded_folder"))
         .await?;
     Ok(())
 }
@@ -288,7 +296,7 @@ async fn create_deployment(
         let offered_to: Option<(Uuid, DateTime<Utc>)> =
             sqlx::query_as("DELETE FROM slug_offer WHERE slug = $1 RETURNING user_id, expires_at")
                 .bind(slug)
-                .fetch_optional(&mut *tx)
+                .fetch_optional(tx.with_operation("DELETE", "slug_offer"))
                 .await?;
         if !offered_to.is_some_and(|(user_id, expires_at)| user_id == user.id && expires_at > now) {
             return Err(ApiError::new(
@@ -347,7 +355,7 @@ async fn list_deployments(
         "SELECT * FROM deployment WHERE owner_id = $1 AND state = 'ready' ORDER BY created_at DESC",
     )
     .bind(principal.user.id)
-    .fetch_all(&state.db)
+    .fetch_all(state.db.with_operation("SELECT", "deployment"))
     .await?;
     Ok(Json(deployments))
 }
@@ -363,7 +371,7 @@ async fn read_limits(State(state): State<AppState>) -> Json<Value> {
 }
 
 async fn read_usage(State(state): State<AppState>, principal: Principal) -> ApiResult<Json<Value>> {
-    let used = used_storage(&mut *state.db.acquire().await?, &principal.user, None).await?;
+    let used = used_storage(&mut state.db.acquire().await?, &principal.user, None).await?;
     Ok(Json(
         json!({"used": used, "limit": principal.user.account_limit(&state.settings)}),
     ))
@@ -383,7 +391,7 @@ async fn suggest_slugs(
     .bind(&slugs)
     .bind(principal.user.id)
     .bind(expires_at)
-    .execute(&state.db)
+    .execute(state.db.with_operation("INSERT", "slug_offer"))
     .await?;
     Ok(Json(slugs))
 }
@@ -394,7 +402,7 @@ async fn read_deployment(
     Path(slug): Path<String>,
 ) -> ApiResult<Json<Deployment>> {
     let deployment =
-        owned_deployment(&mut *state.db.acquire().await?, &slug, &principal.user).await?;
+        owned_deployment(&mut state.db.acquire().await?, &slug, &principal.user).await?;
     Ok(Json(deployment))
 }
 
@@ -405,7 +413,7 @@ async fn change_deployment(
     body: Bytes,
 ) -> ApiResult<Json<Deployment>> {
     principal.needs(Scope::Manage)?;
-    owned_deployment(&mut *state.db.acquire().await?, &slug, &principal.user).await?;
+    owned_deployment(&mut state.db.acquire().await?, &slug, &principal.user).await?;
     let mut change: DeploymentChange = parse_body(&body)?;
     change.validate()?;
     let changes_password = change.password.is_some();
@@ -427,7 +435,7 @@ async fn change_deployment(
     .bind(change.expires_at.flatten())
     .bind(changes_password)
     .bind(password_hash)
-    .fetch_one(&state.db)
+    .fetch_one(state.db.with_operation("UPDATE", "deployment"))
     .await?;
     Ok(Json(deployment))
 }
@@ -444,7 +452,7 @@ fn matches(stored: Option<&StoredObject>, file: &ManifestFile) -> bool {
 }
 
 async fn served_files(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     folder: &str,
 ) -> anyhow::Result<BTreeMap<String, StoredObject>> {
     let version = find_version(db, folder)
@@ -453,29 +461,29 @@ async fn served_files(
     Ok(version.files.0)
 }
 
-async fn find_version(db: &mut PgConnection, folder: &str) -> sqlx::Result<Option<Version>> {
+async fn find_version(db: &mut impl Connection, folder: &str) -> sqlx::Result<Option<Version>> {
     sqlx::query_as("SELECT * FROM version WHERE folder = $1")
         .bind(folder)
-        .fetch_optional(db)
+        .fetch_optional(db.with_operation("SELECT", "version"))
         .await
 }
 
 async fn set_retired_at(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     folder: &str,
     retired_at: Option<DateTime<Utc>>,
 ) -> sqlx::Result<()> {
     sqlx::query("UPDATE version SET retired_at = $2 WHERE folder = $1")
         .bind(folder)
         .bind(retired_at)
-        .execute(db)
+        .execute(db.with_operation("UPDATE", "version"))
         .await?;
     Ok(())
 }
 
 /// Returns the folder when it's due now, for `delete_discarded` once the caller commits.
 async fn discard_version(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     deployment: &mut Deployment,
     version: &Version,
     now: DateTime<Utc>,
@@ -490,11 +498,11 @@ async fn discard_version(
     .bind(&version.folder)
     .bind(deployment.owner_id)
     .bind(delete_after)
-    .execute(&mut *db)
+    .execute(db.with_operation("INSERT", "discarded_folder"))
     .await?;
     sqlx::query("DELETE FROM version WHERE folder = $1")
         .bind(&version.folder)
-        .execute(db)
+        .execute(db.with_operation("DELETE", "version"))
         .await?;
     deployment.storage_size -= version.size;
     deployment.version_count -= 1;
@@ -508,21 +516,21 @@ async fn delete_discarded(state: &AppState, folders: &[String]) {
             // Cleanup retries a row this leaves, finding nothing left to delete
             let _ = sqlx::query("DELETE FROM discarded_folder WHERE folder = $1")
                 .bind(folder)
-                .execute(&state.db)
+                .execute(state.db.with_operation("DELETE", "discarded_folder"))
                 .await;
         }
     }
 }
 
-async fn site_versions(db: &mut PgConnection, slug: &str) -> sqlx::Result<Vec<Version>> {
+async fn site_versions(db: &mut impl Connection, slug: &str) -> sqlx::Result<Vec<Version>> {
     sqlx::query_as("SELECT * FROM version WHERE slug = $1 ORDER BY created_at DESC")
         .bind(slug)
-        .fetch_all(db)
+        .fetch_all(db.with_operation("SELECT", "version"))
         .await
 }
 
 async fn trim_versions(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     settings: &Settings,
     deployment: &mut Deployment,
     now: DateTime<Utc>,
@@ -645,7 +653,7 @@ async fn update_deployment(
         .bind(&abandoned)
         .bind(deployment.owner_id)
         .bind(now)
-        .execute(&state.db)
+        .execute(state.db.with_operation("INSERT", "discarded_folder"))
         .await?;
     }
     Ok(Json(DeploymentUploads {
@@ -803,7 +811,7 @@ async fn complete_deployment(
     .bind(manifest.spa())
     .bind(manifest.version_description.clone().unwrap_or_default())
     .bind(JsonColumn(files))
-    .execute(&mut *tx)
+    .execute(tx.with_operation("INSERT", "version"))
     .await?;
     if let Some(replaced) = deployment
         .folder
@@ -840,7 +848,7 @@ async fn complete_deployment(
 }
 
 async fn get_version(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     deployment: &Deployment,
     version_id: &str,
 ) -> ApiResult<Version> {
@@ -882,7 +890,7 @@ async fn change_version(
     sqlx::query("UPDATE version SET description = $2 WHERE folder = $1")
         .bind(&version.folder)
         .bind(&version.description)
-        .execute(&mut *db)
+        .execute(db.with_operation("UPDATE", "version"))
         .await?;
     Ok(Json(VersionInfo::new(&version, &deployment)))
 }
@@ -1006,7 +1014,7 @@ pub async fn remove_sites(state: &AppState, deployments: &[Deployment]) -> anyho
         discard_upload(&mut tx, deployment).await?;
         sqlx::query("DELETE FROM deployment WHERE slug = $1")
             .bind(&deployment.slug)
-            .execute(&mut *tx)
+            .execute(tx.with_operation("DELETE", "deployment"))
             .await?;
     }
     tx.commit().await?;
@@ -1034,14 +1042,14 @@ fn bulk_slugs(query: Option<&str>) -> ApiResult<Vec<String>> {
 
 /// Slugs that don't exist are skipped.
 async fn owned_sites(
-    db: &mut PgConnection,
+    db: &mut impl Connection,
     user: &User,
     slugs: &[String],
 ) -> ApiResult<Vec<Deployment>> {
     let deployments: Vec<Deployment> =
         sqlx::query_as("SELECT * FROM deployment WHERE slug = ANY($1) ORDER BY slug")
             .bind(slugs)
-            .fetch_all(db)
+            .fetch_all(db.with_operation("SELECT", "deployment"))
             .await?;
     if deployments
         .iter()
@@ -1070,7 +1078,7 @@ async fn change_deployments(
     sqlx::query("UPDATE deployment SET enabled = $2 WHERE slug = ANY($1)")
         .bind(&found)
         .bind(change.enabled)
-        .execute(&mut *tx)
+        .execute(tx.with_operation("UPDATE", "deployment"))
         .await?;
     tx.commit().await?;
     Ok(Json(json!({"changed": found})))
@@ -1084,7 +1092,7 @@ async fn delete_deployments(
 ) -> ApiResult<Json<Value>> {
     principal.needs(Scope::Manage)?;
     let slugs = bulk_slugs(query.as_deref())?;
-    let deployments = owned_sites(&mut *state.db.acquire().await?, &principal.user, &slugs).await?;
+    let deployments = owned_sites(&mut state.db.acquire().await?, &principal.user, &slugs).await?;
     remove_sites(&state, &deployments).await?;
     let deleted: Vec<String> = deployments
         .into_iter()
@@ -1100,7 +1108,7 @@ async fn delete_deployment(
 ) -> ApiResult<StatusCode> {
     principal.needs(Scope::Manage)?;
     let deployment =
-        owned_deployment(&mut *state.db.acquire().await?, &slug, &principal.user).await?;
+        owned_deployment(&mut state.db.acquire().await?, &slug, &principal.user).await?;
     remove_sites(&state, &[deployment]).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1154,7 +1162,7 @@ async fn move_root_site(state: &AppState, deployment: &Deployment) -> anyhow::Re
     let locked: Option<Deployment> =
         sqlx::query_as("SELECT * FROM deployment WHERE slug = $1 FOR UPDATE")
             .bind(&deployment.slug)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut tx)
             .await?;
     if locked.is_none_or(|locked| locked.folder != deployment.folder) {
         // Deleted or updated meanwhile, so there's nothing left to move
@@ -1167,7 +1175,7 @@ async fn move_root_site(state: &AppState, deployment: &Deployment) -> anyhow::Re
             .bind(JsonColumn(&files))
             .bind(size)
             .bind(&root)
-            .execute(&mut *tx)
+            .execute(&mut tx)
             .await?;
     if moved.rows_affected() == 0 {
         sqlx::query(
@@ -1181,7 +1189,7 @@ async fn move_root_site(state: &AppState, deployment: &Deployment) -> anyhow::Re
         .bind(size)
         .bind(deployment.spa)
         .bind(JsonColumn(&files))
-        .execute(&mut *tx)
+        .execute(&mut tx)
         .await?;
     }
     // Counted again from the versions, as the totals may not match them
@@ -1195,7 +1203,7 @@ async fn move_root_site(state: &AppState, deployment: &Deployment) -> anyhow::Re
     .bind(&deployment.slug)
     .bind(&folder)
     .bind(&root)
-    .execute(&mut *tx)
+    .execute(&mut tx)
     .await?;
     tx.commit().await?;
     state.storage.delete_paths(&root, &paths).await

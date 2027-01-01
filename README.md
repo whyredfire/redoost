@@ -214,6 +214,10 @@ values.
 | `REDOOST_DEV_SIGN_IN` | `false` | Sign in as a local dev user instead of with a provider; for development only |
 | `REDOOST_ADMIN_EMAILS` | | Comma-separated emails of users who see Settings → Admin: every user, their sites, and storage use |
 
+Traces of the API's requests are sent to an OpenTelemetry collector once
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is set to its full OTLP/HTTP traces URL,
+`tracing.endpoint` in the chart. See [`backend/README.md`](backend/README.md#traces).
+
 In Compose, the sites Nginx also reads `REDOOST_SITES_DOMAIN`,
 `REDOOST_API_UPSTREAM`, and `REDOOST_S3_WEBSITE_UPSTREAM`, and the dev server
 reads `REDOOST_SITES_ORIGIN` for site links.

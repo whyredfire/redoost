@@ -194,6 +194,28 @@ keeping the last 10 successful and failed runs (`cleanup.successfulJobsHistoryLi
 `cleanup.failedJobsHistoryLimit`); in Compose, run it with
 `docker compose exec api cargo run -- cleanup`.
 
+## Traces
+
+`serve` sends OpenTelemetry traces over OTLP/HTTP with protobuf once
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (the full URL) or `OTEL_EXPORTER_OTLP_ENDPOINT`
+(a base that gets `/v1/traces` added) is set. The other `OTEL_*` variables the Rust
+SDK reads work too, like `OTEL_SERVICE_NAME` (default `redoost-api`) and
+`OTEL_TRACES_SAMPLER`. Spans are sent in the background, and dropped when the
+collector can't keep up.
+
+Each request but `/health` gets a span named by its route, like
+`GET /api/deployments/{slug}`, continuing the trace in its `traceparent` header. Its
+log line has the same `trace_id`. Inside it are spans for:
+
+- Postgres queries, like `SELECT deployment`, from sqlx-otel. Name new ones with
+  `with_operation`. `BEGIN` and `COMMIT` get none.
+- S3 operations, like `S3.HeadObject`, from the AWS SDK.
+- Requests to sign-in providers, `GET` and `POST`, from reqwest-tracing.
+- `Check stored files`, `Copy unchanged files`, `Hash password`, and `Check password`.
+
+Browsers upload straight to S3, so uploads themselves aren't in the traces.
+Spans leave out headers, query strings, bodies, and the values bound to queries.
+
 ## Checks
 
 Run from the repository root while the stack is up. Tests use the Postgres

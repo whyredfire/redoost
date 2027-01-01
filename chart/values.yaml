@@ -112,6 +112,11 @@ api:
       cpu: 500m
       memory: 256Mi
 
+# Traces of the API's requests, sent over OTLP/HTTP; off while the endpoint is empty
+tracing:
+  # The full traces URL, e.g. http://otel-collector.monitoring.svc:4318/v1/traces
+  endpoint: ""
+
 # Nginx serving the dashboard's static files
 frontend:
   image:
@@ -174,3 +179,6 @@ networkPolicy:
     - namespaceSelector:
         matchLabels:
           kubernetes.io/metadata.name: postgres
+  # NetworkPolicy peers the API sends traces to, on the port from
+  # tracing.endpoint; needed for traces to get out once the policies are enabled
+  tracing: []

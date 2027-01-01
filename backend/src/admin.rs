@@ -134,7 +134,7 @@ async fn list_users(
     .bind(containing(&search))
     .bind(PAGE_SIZE)
     .bind((page - 1) * PAGE_SIZE)
-    .fetch_all(&mut *db)
+    .fetch_all(db.with_operation("SELECT", "users"))
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|row| row.user.id).collect();
     let sites: Vec<Deployment> = sqlx::query_as(
@@ -142,7 +142,7 @@ async fn list_users(
          ORDER BY created_at DESC",
     )
     .bind(&ids)
-    .fetch_all(&mut *db)
+    .fetch_all(db.with_operation("SELECT", "deployment"))
     .await?;
     let mut by_owner: HashMap<Uuid, Vec<Deployment>> = HashMap::new();
     for site in sites {
@@ -187,7 +187,7 @@ async fn read_stats(State(state): State<AppState>, principal: Principal) -> ApiR
         ))
         .bind(now)
         .bind(now - TimeDelta::days(30))
-        .fetch_one(&state.db)
+        .fetch_one(state.db.with_operation("SELECT", "users"))
         .await?;
     Ok(Json(json!({
         "users": users,
@@ -214,7 +214,7 @@ async fn change_site(
         sqlx::query_as("UPDATE deployment SET suspended = NOT $2 WHERE slug = $1 RETURNING *")
             .bind(&slug)
             .bind(change.enabled)
-            .fetch_optional(&state.db)
+            .fetch_optional(state.db.with_operation("UPDATE", "deployment"))
             .await?
             .ok_or_else(site_not_found)?;
     Ok(Json(deployment))
@@ -226,7 +226,7 @@ async fn delete_site(
     Path(slug): Path<String>,
 ) -> ApiResult<StatusCode> {
     principal.admin(&state.settings)?;
-    let deployment = find_deployment(&mut *state.db.acquire().await?, &slug)
+    let deployment = find_deployment(&mut state.db.acquire().await?, &slug)
         .await?
         .ok_or_else(site_not_found)?;
     remove_sites(&state, &[deployment]).await?;
@@ -250,7 +250,7 @@ async fn delete_user(
     principal.admin(&state.settings)?;
     let user: User = sqlx::query_as("SELECT * FROM users WHERE id = $1")
         .bind(parse_user_id(&user_id)?)
-        .fetch_optional(&state.db)
+        .fetch_optional(state.db.with_operation("SELECT", "users"))
         .await?
         .ok_or_else(user_not_found)?;
     // Admins, the one asking included, are removed from REDOOST_ADMIN_EMAILS first
@@ -276,7 +276,7 @@ async fn change_user(
     let changed = sqlx::query("UPDATE users SET storage_limit = $2 WHERE id = $1")
         .bind(user_id)
         .bind(storage_limit)
-        .execute(&state.db)
+        .execute(state.db.with_operation("UPDATE", "users"))
         .await?;
     if changed.rows_affected() == 0 {
         return Err(user_not_found());

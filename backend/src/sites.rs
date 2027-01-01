@@ -25,7 +25,7 @@ pub fn router() -> Router<AppState> {
 }
 
 async fn online_site(state: &AppState, slug: &str) -> ApiResult<Deployment> {
-    find_deployment(&mut *state.db.acquire().await?, slug)
+    find_deployment(&mut state.db.acquire().await?, slug)
         .await?
         .filter(|deployment| {
             deployment.state == DeploymentState::Ready

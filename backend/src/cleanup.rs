@@ -43,7 +43,7 @@ pub async fn run(state: &AppState) -> Result<Report> {
          RETURNING slug",
     )
     .bind(now)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut tx)
     .await?;
     tx.commit().await?;
 
