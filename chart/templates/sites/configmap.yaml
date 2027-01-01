@@ -59,6 +59,8 @@ data:
 
     server {
         listen 8080 default_server;
+        # The gateway in front logs requests already
+        access_log off;
         # Published sites are untrusted code, so only sniffing is ruled out
         add_header X-Content-Type-Options "nosniff" always;
         add_header Cache-Control $cache_control always;

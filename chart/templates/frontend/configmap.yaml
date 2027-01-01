@@ -9,6 +9,8 @@ data:
   default.conf: |
     server {
         listen 8080;
+        # The gateway in front logs requests already
+        access_log off;
         root /usr/share/nginx/html;
 
         # The build ships .gz copies of the assets
